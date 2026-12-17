@@ -249,15 +249,18 @@
       <div id="profile-list"></div>
     </div>
     <div class="card">
-      <h2 id="add-title">メンバーを追加</h2>
+      <h2 id="add-title">スプレッドシートを接続</h2>
       <p>
-        名前と、その子専用のスプレッドシートの<strong>ウェブアプリURL</strong>（https://script.google.com/macros/s/…/exec）を入力してください。<br>
+        スプレッドシートの<strong>ウェブアプリURL</strong>（https://script.google.com/macros/s/…/exec）を入力してください。シートに登録した子ども全員が、名前の一覧に表示されます。<br>
         <span style="color:var(--stamp);">※スプレッドシート自体のURL（docs.google.com/…）ではありません。</span>
       </p>
-      <input type="text" id="profile-name-input" placeholder="名前（例：たろう）" autocorrect="off" autocapitalize="off" style="width:100%;font-size:16px;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--paper);font-family:inherit;margin:8px 0 0;">
       <input type="url" id="gas-url-input" placeholder="https://script.google.com/macros/s/xxxxx/exec" autocorrect="off" autocapitalize="off" autocomplete="off" spellcheck="false" style="font-size:16px;">
+      <div id="legacy-name-wrap" style="display:none;">
+        <p style="margin:8px 0 0;">1人用（旧形式）のスプレッドシートの場合だけ、子どもの名前を入力してください。</p>
+        <input type="text" id="profile-name-input" placeholder="名前（例：たろう）" autocorrect="off" autocapitalize="off" style="width:100%;font-size:16px;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--paper);font-family:inherit;margin:8px 0 0;">
+      </div>
       <div class="err" id="setup-err"></div>
-      <button class="primary-btn" id="setup-btn">追加して始める</button>
+      <button class="primary-btn" id="setup-btn">接続する</button>
       <div id="diag-box" style="display:none;margin-top:12px;padding:10px;background:#FFF4F3;border:1px solid var(--stamp);border-radius:10px;font-size:11px;color:#7A2018;white-space:pre-wrap;word-break:break-all;font-family:monospace;"></div>
     </div>
   </section>
@@ -309,16 +312,18 @@
 <script>
 /* =========================================================
    汎用 宿題トラッカー
-   宿題の定義はスプレッドシートの config シートから読み込む
-   config列: A:教科 B:タイトル C:数値 D:単位 E:提出日 F:備考
+   宿題の定義はスプレッドシートの「子どもの名前のタブ」から読み込む
+   （旧形式の1人用スプレッドシートでは config シート）
+   列: A:教科 B:タイトル C:数値 D:単位 E:提出日 F:備考
    ========================================================= */
 
 const PALETTE = ['#E8483A','#FF9F1C','#2A9D8F','#457B9D','#8D6FB8','#C77DFF','#FFB4A2','#219EBC','#FB8500','#6C757D','#588157','#BC6C25'];
 const STATUS_OPTS = ['未着手','進行中','完了'];
 const URL_KEY = 'hw-tracker-gas-url'; // 旧形式（単一URL）
-const PROFILES_KEY = 'hw-tracker-profiles'; // 新形式 [{name, url}]
+const PROFILES_KEY = 'hw-tracker-profiles'; // [{name, url, member?}]
 
 let GAS_URL = null;
+let currentProfile = null;
 let currentProfileName = '';
 let SUBJECTS = [];
 let state = { tasksState:{}, logs:{} };
@@ -451,7 +456,15 @@ function unitCount(ts){
 }
 
 /* ---------- 通信 ---------- */
-async function fetchAll(url){
+// プロフィールの形式
+//   新形式（1つのスプレッドシートで複数人）: {name, url, member}  member = シートのタブ名
+//   旧形式（1人1スプレッドシート）        : {name, url}
+function buildUrl(url, member){
+  if(!member) return url;
+  return url + (url.indexOf('?') === -1 ? '?' : '&') + 'member=' + encodeURIComponent(member);
+}
+
+async function getJson(url){
   let res;
   try{
     res = await fetch(url, { method:'GET' });
@@ -459,25 +472,74 @@ async function fetchAll(url){
     throw new Error('サーバーに接続できません。通信環境と、デプロイの「アクセスできるユーザー：全員」設定を確認してください');
   }
   if(!res.ok) throw new Error('サーバー応答エラー HTTP '+res.status);
-  let data;
   try{
-    data = await res.json();
+    return await res.json();
   }catch(e){
     throw new Error('データの形式が不正です。ログイン画面が返っている可能性があります（アクセス権限を「全員」に）');
   }
-  if(!data || !Array.isArray(data.config)) throw new Error('configシートが読み込めません。シート名が config になっているか確認してください');
+}
+
+// 1人分のデータ（config と記録）を取得する
+async function fetchAll(url, member){
+  const data = await getJson(buildUrl(url, member));
+  if(data && data.error === 'member_not_found'){
+    throw new Error('「' + member + '」のシートが見つかりません。タブ名を変更・削除していないか確認してください');
+  }
+  if(!data || !Array.isArray(data.config)) throw new Error('宿題のシートが読み込めません。シートの1行目が見出し、2行目以降に宿題が入っているか確認してください');
   return data;
+}
+
+// URLの種類を判定する。新形式ならメンバー名の一覧、旧形式なら1人分のデータを返す
+async function probeUrl(url){
+  const data = await getJson(url);
+  if(data && data.version === 2 && Array.isArray(data.members)){
+    return { multi:true, members:data.members.map(String) };
+  }
+  if(data && Array.isArray(data.config)){
+    return { multi:false, data };
+  }
+  throw new Error('スプレッドシートの応答が想定外です。Apps Scriptのコードと再デプロイを確認してください');
+}
+
+// 新形式のURLについて、端末に保存したメンバー一覧をスプレッドシートのタブ構成に合わせる
+function syncMembers(profiles, url, members){
+  const firstIdx = profiles.findIndex(p=>p.url===url && p.member);
+  const others = profiles.filter(p=>!(p.url===url && p.member));
+  const mine = members.map(m=>({ name:m, url, member:m }));
+  const at = firstIdx === -1 ? others.length : Math.min(firstIdx, others.length);
+  others.splice(at, 0, ...mine);
+  return others;
+}
+
+// 選択画面を開いたときに、きょうだいのシート追加・削除を裏で反映する
+async function refreshMemberLists(){
+  const urls = [...new Set(loadProfiles().filter(p=>p.member).map(p=>p.url))];
+  let changed = false;
+  for(const url of urls){
+    try{
+      const r = await probeUrl(url);
+      if(!r.multi) continue;
+      const before = JSON.stringify(loadProfiles());
+      const after = syncMembers(loadProfiles(), url, r.members);
+      if(JSON.stringify(after) !== before){ saveProfiles(after); changed = true; }
+    }catch(e){ console.warn('メンバー一覧の更新に失敗', e); }
+  }
+  // 選択画面を表示中のときだけ描き直す
+  if(changed && document.getElementById('panel-setup').classList.contains('active')) renderProfilePicker();
 }
 
 async function saveStateToStorage(){
   const started = Date.now();
   let ok = true;
+  const body = currentProfile && currentProfile.member
+    ? { member: currentProfile.member, state }
+    : state;
   try{
     await fetch(GAS_URL, {
       method:'POST',
       mode:'no-cors',
       headers:{ 'Content-Type':'text/plain;charset=utf-8' },
-      body: JSON.stringify(state)
+      body: JSON.stringify(body)
     });
   }catch(e){
     console.error('保存に失敗しました', e);
@@ -490,11 +552,15 @@ async function saveStateToStorage(){
 }
 
 /* ---------- メンバー選択画面 ---------- */
+function escapeHtml(s){
+  return String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
 function renderProfilePicker(){
   const profiles = loadProfiles();
   const listCard = document.getElementById('profile-list-card');
   const list = document.getElementById('profile-list');
-  document.getElementById('add-title').textContent = profiles.length ? 'メンバーを追加' : 'はじめに：メンバーを登録';
+  document.getElementById('add-title').textContent = profiles.length ? 'スプレッドシートを追加' : 'はじめに：スプレッドシートを接続';
   if(profiles.length===0){ listCard.style.display='none'; return; }
   listCard.style.display='block';
   list.innerHTML = '';
@@ -502,9 +568,10 @@ function renderProfilePicker(){
     const row = document.createElement('div');
     row.className = 'profile-row';
     const color = PALETTE[idx % PALETTE.length];
+    const name = escapeHtml(p.name);
     row.innerHTML = `
       <button class="profile-open-btn" data-idx="${idx}">
-        <span class="avatar" style="background:${color}">${p.name.charAt(0)}</span>${p.name}
+        <span class="avatar" style="background:${color}">${escapeHtml(p.name.charAt(0))}</span>${name}
       </button>
       <button class="profile-del-btn" data-idx="${idx}">削除</button>
     `;
@@ -517,6 +584,17 @@ function renderProfilePicker(){
     btn.addEventListener('click', ()=>{
       const profiles = loadProfiles();
       const p = profiles[Number(btn.dataset.idx)];
+      if(!p) return;
+      if(p.member){
+        // 新形式はスプレッドシート単位で接続を外す（1人だけ外しても次回の同期で戻るため）
+        const same = profiles.filter(q=>q.url===p.url && q.member);
+        const names = same.map(q=>q.name).join('、');
+        if(confirm(`このスプレッドシートの接続をこの端末から外しますか？\n対象：${names}\n（スプレッドシートの記録データは消えません。URLを再入力すれば戻せます）\n\n※1人だけ表示したくない場合は、スプレッドシートでその子のタブを非表示にしてください。`)){
+          saveProfiles(profiles.filter(q=>!(q.url===p.url && q.member)));
+          renderProfilePicker();
+        }
+        return;
+      }
       if(confirm(`「${p.name}」をこの端末から削除しますか？\n（スプレッドシートの記録データは消えません。URLを再入力すれば戻せます）`)){
         profiles.splice(Number(btn.dataset.idx),1);
         saveProfiles(profiles);
@@ -541,8 +619,9 @@ async function openProfile(idx){
   document.querySelectorAll('#panel-setup button').forEach(b=>b.disabled = true);
   showOverlay(p.name + ' さんのデータを読み込み中…');
   try{
-    const data = await fetchAll(p.url);
+    const data = await fetchAll(p.url, p.member);
     GAS_URL = p.url;
+    currentProfile = p;
     currentProfileName = p.name;
     applyData(data);
     hideOverlay();
@@ -551,7 +630,7 @@ async function openProfile(idx){
     showApp();
   }catch(e){
     hideOverlay();
-    errEl.textContent = `「${p.name}」に接続できませんでした。スプレッドシート側の設定を確認してください。`;
+    errEl.textContent = `「${p.name}」に接続できませんでした（${e && e.message ? e.message : '通信エラー'}）。`;
     console.error(e);
     document.querySelectorAll('#panel-setup button').forEach(b=>b.disabled = false);
     renderProfilePicker();
@@ -564,10 +643,6 @@ async function tryAddProfile(name, url){
   const box = document.getElementById('diag-box');
   if(box){ box.textContent=''; box.style.display='none'; }
   diag('1. ボタン押下を検知');
-  if(!name.trim()){
-    errEl.textContent = '名前を入力してください。';
-    return;
-  }
   // コピー時に混入しがちな空白・改行・全角文字を除去してから判定する
   const cleanUrl = url.replace(/[\s\u3000]/g, '').trim();
   diag('2. URL長=' + cleanUrl.length + ' 末尾=' + cleanUrl.slice(-6));
@@ -586,38 +661,64 @@ async function tryAddProfile(name, url){
   addBtn.innerHTML = '<span class="spinner"></span>接続中…';
   document.querySelectorAll('#panel-setup button').forEach(b=>b.disabled = true);
   showOverlay('スプレッドシートに接続中…');
-  let data = null;
+  const finish = ()=>{
+    hideOverlay();
+    document.querySelectorAll('#panel-setup button').forEach(b=>b.disabled = false);
+    addBtn.textContent = '接続する';
+  };
+  let r = null;
   try{
-    data = await fetchAll(cleanUrl);
-    diag('4. 通信成功 config行数=' + (data.config ? data.config.length : '?'));
+    r = await probeUrl(cleanUrl);
+    diag('4. 通信成功 形式=' + (r.multi ? '複数人（メンバー' + r.members.length + '人）' : '1人用（旧形式）'));
   }catch(e){
     console.error('接続エラー', e);
     diag('4. 通信失敗: ' + (e && e.message ? e.message : e));
-    errEl.textContent = '接続できませんでした（' + (e && e.message ? e.message : '通信エラー') + '）。デプロイ設定（アクセス：全員）とシート名（config / data）、通信環境を確認してください。';
+    errEl.textContent = '接続できませんでした（' + (e && e.message ? e.message : '通信エラー') + '）。デプロイ設定（アクセス：全員）と通信環境を確認してください。';
+    finish();
+    return;
   }
-  if(data){
-    try{
-      const profiles = loadProfiles();
-      profiles.push({ name:name.trim(), url:cleanUrl });
+
+  try{
+    if(r.multi){
+      if(r.members.length === 0){
+        errEl.textContent = '子どものシートが見つかりません。子どもの名前のタブを作り、1行目に見出し・2行目以降に宿題を入力してください。';
+        finish();
+        return;
+      }
+      const profiles = syncMembers(loadProfiles(), cleanUrl, r.members);
       saveProfiles(profiles);
-      GAS_URL = cleanUrl;
-      currentProfileName = name.trim();
-      applyData(data);
-      diag('5. 登録完了、画面を切り替えます');
-      hideOverlay();
-      document.querySelectorAll('#panel-setup button').forEach(b=>b.disabled = false);
-      addBtn.textContent = '追加して始める';
-      showApp();
+      diag('5. 登録完了 ' + r.members.join('、'));
+      finish();
+      document.getElementById('gas-url-input').value = '';
+      document.getElementById('profile-name-input').value = '';
+      if(profiles.length === 1){ openProfile(0); return; }
+      renderProfilePicker();
       return;
-    }catch(e){
-      console.error('登録エラー', e);
-      diag('5. 登録失敗: ' + (e && e.message ? e.message : e));
-      errEl.textContent = 'データの読み込みで問題が起きました（' + (e && e.message ? e.message : '不明なエラー') + '）。configシートの内容を確認してください。';
     }
+
+    // 旧形式（1人1スプレッドシート）は名前が必要
+    if(!name.trim()){
+      errEl.textContent = 'このURLは1人用（旧形式）のスプレッドシートです。下の欄に子どもの名前を入力してから、もう一度「接続する」を押してください。';
+      document.getElementById('legacy-name-wrap').style.display = 'block';
+      finish();
+      return;
+    }
+    const profiles = loadProfiles();
+    profiles.push({ name:name.trim(), url:cleanUrl });
+    saveProfiles(profiles);
+    GAS_URL = cleanUrl;
+    currentProfile = profiles[profiles.length-1];
+    currentProfileName = name.trim();
+    applyData(r.data);
+    diag('5. 登録完了、画面を切り替えます');
+    finish();
+    showApp();
+  }catch(e){
+    console.error('登録エラー', e);
+    diag('5. 登録失敗: ' + (e && e.message ? e.message : e));
+    errEl.textContent = 'データの読み込みで問題が起きました（' + (e && e.message ? e.message : '不明なエラー') + '）。シートの内容を確認してください。';
+    finish();
   }
-  hideOverlay();
-  document.querySelectorAll('#panel-setup button').forEach(b=>b.disabled = false);
-  addBtn.textContent = '追加して始める';
 }
 
 function applyData(data){
@@ -645,7 +746,7 @@ function showApp(){
 }
 
 function showPicker(){
-  GAS_URL = null; currentProfileName = '';
+  GAS_URL = null; currentProfile = null; currentProfileName = '';
   SUBJECTS = []; state = { tasksState:{}, logs:{} };
   document.getElementById('main-tabs').style.display = 'none';
   document.getElementById('settings-link').style.display = 'none';
@@ -654,8 +755,10 @@ function showPicker(){
   document.getElementById('panel-setup').classList.add('active');
   document.getElementById('profile-name-input').value = '';
   document.getElementById('gas-url-input').value = '';
+  document.getElementById('legacy-name-wrap').style.display = 'none';
   resetSetupPanel();
   renderProfilePicker();
+  refreshMemberLists();
 }
 
 // セットアップ画面を必ず操作可能な状態に戻す
@@ -663,7 +766,7 @@ function resetSetupPanel(){
   hideOverlay();
   document.querySelectorAll('#panel-setup button').forEach(b=>b.disabled = false);
   const addBtn = document.getElementById('setup-btn');
-  if(addBtn){ addBtn.disabled = false; addBtn.textContent = '追加して始める'; }
+  if(addBtn){ addBtn.disabled = false; addBtn.textContent = '接続する'; }
   const errEl = document.getElementById('setup-err');
   if(errEl) errEl.textContent = '';
   const box = document.getElementById('diag-box');
@@ -677,7 +780,7 @@ function renderToday(){
   const logEntry = state.logs[currentDate];
 
   if(SUBJECTS.length===0){
-    container.innerHTML = '<div class="card empty-note">configシートに宿題が登録されていません。</div>';
+    container.innerHTML = '<div class="card empty-note">シートに宿題が登録されていません。</div>';
     return;
   }
 
@@ -1063,6 +1166,8 @@ on('settings-link', 'click', showPicker);
     // 1人だけならそのまま開く（openProfile内で待機表示が出る）
     openProfile(0);
   }
+  // きょうだいのシートが増えていれば、次に選択画面を開いたときに出るよう裏で同期する
+  refreshMemberLists();
 })();
 </script>
 </body>
