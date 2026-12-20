@@ -50,8 +50,8 @@
   }
   nav.tabs button{
     flex:1; border:none; background:var(--card); color:var(--ink-soft);
-    font-family:'M PLUS Rounded 1c', sans-serif; font-weight:700; font-size:14px;
-    padding:12px 8px; border-radius:12px 12px 0 0;
+    font-family:'M PLUS Rounded 1c', sans-serif; font-weight:700; font-size:13px;
+    padding:12px 2px; border-radius:12px 12px 0 0; white-space:nowrap;
     border:1px solid var(--line); border-bottom:none;
     position:relative; top:1px;
   }
@@ -222,6 +222,32 @@
   }
 
   .profile-open-btn.loading{ opacity:0.55; }
+
+  /* 宿題の設定 */
+  .settings-head{ display:flex; align-items:center; justify-content:space-between; margin-bottom:6px; }
+  .settings-head h3{ margin:0; font-size:15px; }
+  .small-btn{ border:none; background:var(--ink); color:#fff; font-weight:700; font-size:13px; padding:9px 14px; border-radius:10px; font-family:inherit; }
+  .edit-row{ display:flex; align-items:center; gap:10px; padding:10px 0; border-top:1px dashed var(--line); }
+  .edit-row:first-child{ border-top:none; }
+  .edit-row.editing{ background:#FFF8E6; border-radius:10px; }
+  .edit-row .body{ flex:1; min-width:0; }
+  .edit-row .name{ font-size:14px; font-weight:500; word-break:break-all; }
+  .edit-row .meta{ font-size:11.5px; color:var(--ink-soft); margin-top:2px; }
+  .edit-row .ops{ display:flex; gap:4px; flex:none; }
+  .icon-btn{ border:1px solid var(--line); background:var(--paper); color:var(--ink); border-radius:8px; min-width:34px; height:34px; font-size:12px; padding:0 6px; font-family:inherit; }
+  .icon-btn.text{ font-weight:700; }
+  .icon-btn.danger{ color:var(--stamp); }
+  .form-row{ margin-top:10px; }
+  .form-row label{ display:block; font-size:12px; font-weight:700; color:var(--ink-soft); margin-bottom:4px; }
+  .form-row input, .form-row select{
+    width:100%; font-size:16px; padding:10px 12px; border-radius:10px; border:1px solid var(--line);
+    background:var(--paper); color:var(--ink); font-family:inherit;
+  }
+  .form-hint{ font-size:11.5px; color:var(--ink-soft); margin-top:4px; }
+  .form-actions{ display:flex; gap:8px; margin-top:14px; }
+  .form-actions button{ flex:1; padding:12px; border-radius:12px; font-weight:800; font-size:14px; font-family:inherit; border:1px solid var(--line); background:#fff; color:var(--ink); }
+  .form-actions button.go{ background:var(--ink); color:#fff; border-color:var(--ink); }
+  .dirty-note{ font-size:12px; color:var(--stamp); font-weight:700; text-align:center; margin-bottom:6px; }
 </style>
 </head>
 <body>
@@ -238,6 +264,7 @@
   <button data-tab="today" class="active">今日の記録</button>
   <button data-tab="progress">進捗</button>
   <button data-tab="list">課題一覧</button>
+  <button data-tab="settings">宿題の設定</button>
 </nav>
 
 <main>
@@ -307,6 +334,67 @@
     <div id="due-groups"></div>
   </section>
 
+  <!-- SETTINGS TAB -->
+  <section class="panel" id="panel-settings">
+    <div class="card" id="settings-unavailable" style="display:none;font-size:13px;line-height:1.7;color:var(--ink-soft);"></div>
+    <div id="settings-body">
+      <div class="card" id="task-form-card" style="display:none;">
+        <div class="settings-head"><h3 id="task-form-title">宿題を追加</h3></div>
+        <div class="form-row">
+          <label for="tf-subject">教科</label>
+          <input type="text" id="tf-subject" list="tf-subject-list" placeholder="例：国語">
+          <datalist id="tf-subject-list"></datalist>
+        </div>
+        <div class="form-row">
+          <label for="tf-title">タイトル（必須）</label>
+          <input type="text" id="tf-title" placeholder="例：夏トレ">
+        </div>
+        <div class="form-row">
+          <label for="tf-type">種類</label>
+          <select id="tf-type">
+            <option value="single">単発（未着手→完了）</option>
+            <option value="session">回数（マス目）</option>
+            <option value="daily">毎日</option>
+          </select>
+          <div class="form-hint" id="tf-type-hint"></div>
+        </div>
+        <div class="form-row" id="tf-session-fields" style="gap:8px;">
+          <div style="flex:1;"><label for="tf-num">回数</label><input type="number" id="tf-num" inputmode="numeric" min="2" placeholder="例：15"></div>
+          <div style="flex:1;"><label for="tf-unit">単位</label><input type="text" id="tf-unit" placeholder="回・ページ・枚"></div>
+        </div>
+        <div class="form-row">
+          <label for="tf-due">提出日</label>
+          <input type="text" id="tf-due" placeholder="例：8/25　または　始業式">
+          <div class="form-hint">「8/25」の形で書くと、残り日数が表示されます。</div>
+        </div>
+        <div class="form-row">
+          <label for="tf-note">備考</label>
+          <input type="text" id="tf-note" placeholder="例：原稿用紙3枚">
+        </div>
+        <div class="err" id="tf-err" style="color:var(--stamp);font-size:12.5px;min-height:16px;margin-top:8px;"></div>
+        <div class="form-actions">
+          <button id="tf-cancel">キャンセル</button>
+          <button id="tf-ok" class="go">決定</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="settings-head">
+          <h3>宿題の一覧</h3>
+          <button class="small-btn" id="add-task-btn">＋ 追加</button>
+        </div>
+        <div class="form-hint" style="margin-bottom:6px;">▲▼で並び替え。変更は下の「保存」を押すまで反映されません。</div>
+        <div id="task-editor-list"></div>
+      </div>
+
+      <div class="save-bar" id="settings-save-bar">
+        <div class="dirty-note" id="settings-dirty" style="display:none;">保存していない変更があります</div>
+        <button class="save-btn" id="save-tasks-btn" disabled>変更はありません</button>
+        <div class="flash" id="settings-flash"></div>
+      </div>
+    </div>
+  </section>
+
 </main>
 
 <script>
@@ -326,6 +414,11 @@ let GAS_URL = null;
 let currentProfile = null;
 let currentProfileName = '';
 let SUBJECTS = [];
+let TASK_ROWS = [];      // シートの宿題（並び順どおり）
+let draftTasks = [];     // 設定タブで編集中のコピー
+let tasksDirty = false;
+let editingIndex = null; // 編集中の行番号、追加中は 'new'
+let canEditTasks = false;
 let state = { tasksState:{}, logs:{} };
 let currentDate = todayStr();
 let openSubjectId = null;
@@ -397,29 +490,49 @@ function fmtDate(dateStr){
   return p.length===3 ? `${Number(p[1])}/${Number(p[2])}` : dateStr;
 }
 
-/* ---------- config → SUBJECTS ---------- */
-function buildSubjects(rows){
-  const map = new Map();
-  // 1行目はヘッダーとしてスキップ
+/* ---------- シート → 宿題 ---------- */
+// 列: A:教科 B:タイトル C:数値 D:単位 E:提出日 F:備考 G:ID
+function parseTaskRows(rows){
+  const list = [];
+  // 1行目は見出しとしてスキップ
   rows.slice(1).forEach((r, i)=>{
-    const kyoka = String(r[0]||'').trim();
     const title = String(r[1]||'').trim();
     if(!title) return;
-    const num = Number(r[2]) || 0;
-    const unit = String(r[3]||'回').trim() || '回';
-    const due = normalizeDue(r[4]);
-    const note = String(r[5]||'').trim();
-    const key = kyoka || 'その他';
+    const id = String(r[6]||'').trim() || ('row'+(i+2)); // IDがない古いシートは行番号で結び付ける
+    list.push({
+      id,
+      subject: String(r[0]||'').trim(),
+      title,
+      num: r[2]===null || r[2]===undefined ? '' : String(r[2]).trim(),
+      unit: String(r[3]||'').trim(),
+      due: r[4],
+      note: String(r[5]||'').trim()
+    });
+  });
+  return list;
+}
+
+function taskType(t){
+  const unit = String(t.unit||'').trim();
+  if(unit === '毎日' || unit === '毎日実施') return 'daily';
+  if((Number(t.num) || 0) >= 2) return 'session';
+  return 'single';
+}
+
+function buildSubjects(taskRows){
+  const map = new Map();
+  taskRows.forEach(t=>{
+    const key = t.subject || 'その他';
     if(!map.has(key)){
       map.set(key, { id:'g'+map.size, name:key, color:PALETTE[map.size % PALETTE.length], tasks:[] });
     }
-    const task = { id:'row'+(i+2), name:title, due, note }; // 行番号ベースのID（行の並びを変えないこと）
-    if(unit === '毎日' || unit === '毎日実施'){
-      task.type = 'daily'; task.unit = '日';
-    } else if(num >= 2){
-      task.type = 'session'; task.total = num; task.unit = unit;
-    } else {
-      task.type = 'single';
+    const task = { id:t.id, name:t.title, due:normalizeDue(t.due), note:t.note };
+    const type = taskType(t);
+    task.type = type;
+    if(type === 'daily'){
+      task.unit = '日';
+    } else if(type === 'session'){
+      task.total = Number(t.num); task.unit = t.unit || '回';
     }
     map.get(key).tasks.push(task);
   });
@@ -450,8 +563,9 @@ function ensureTaskState(taskId, task){
   if(!state.tasksState[taskId]) state.tasksState[taskId] = defaultTaskState(task);
   return state.tasksState[taskId];
 }
-function unitCount(ts){
-  if(ts.units) return Object.keys(ts.units).length;
+function unitCount(ts, total){
+  // 回数を減らした場合に、範囲外の記録を数えないようにする
+  if(ts.units) return Object.keys(ts.units).filter(k=>!total || Number(k)<=total).length;
   return ts.count || 0;
 }
 
@@ -722,7 +836,10 @@ async function tryAddProfile(name, url){
 }
 
 function applyData(data){
-  SUBJECTS = buildSubjects(data.config);
+  TASK_ROWS = parseTaskRows(data.config);
+  SUBJECTS = buildSubjects(TASK_ROWS);
+  canEditTasks = !!(data.canEditTasks && currentProfile && currentProfile.member);
+  resetDraft();
   state = Object.assign({tasksState:{}, logs:{}}, data.state || {});
   openSubjectId = (SUBJECTS[0] && SUBJECTS[0].id) || null;
 }
@@ -742,10 +859,12 @@ function showApp(){
   for(const k in dailyInput) delete dailyInput[k];
   currentDate = todayStr();
   document.getElementById('date-input').value = currentDate;
-  renderToday(); renderProgress(); renderList();
+  hideTaskForm();
+  renderToday(); renderProgress(); renderList(); renderSettings();
 }
 
 function showPicker(){
+  if(!confirmDiscardTasks()) return;
   GAS_URL = null; currentProfile = null; currentProfileName = '';
   SUBJECTS = []; state = { tasksState:{}, logs:{} };
   document.getElementById('main-tabs').style.display = 'none';
@@ -793,7 +912,7 @@ function renderToday(){
     const doneUnits = subject.tasks.reduce((a,t)=>{
       const ts = ensureTaskState(t.id,t);
       if(t.type==='daily') return a;
-      if(t.type==='session') return a+unitCount(ts);
+      if(t.type==='session') return a+unitCount(ts, t.total);
       return a+(ts.status==='完了'?1:0);
     },0);
     const pct = totalUnits? Math.round(doneUnits/totalUnits*100):0;
@@ -833,7 +952,7 @@ function renderToday(){
           chips += `<button class="${cls}" style="${style}" data-task="${task.id}" data-unit="${i}">
             <span class="no">${i}</span><span class="dt">${dt||'&nbsp;'}</span></button>`;
         }
-        const cnt = unitCount(ts);
+        const cnt = unitCount(ts, task.total);
         taskEl.innerHTML = `
           <div class="task-name">${task.name} <span style="font-size:11.5px;color:var(--ink-soft);font-weight:400;">（${cnt}/${task.total}${task.unit}）</span></div>
           ${task.note?`<div class="task-sub">${task.note}</div>`:''}
@@ -988,7 +1107,7 @@ function renderProgress(){
     const subDone = subject.tasks.reduce((a,t)=>{
       const ts = ensureTaskState(t.id,t);
       if(t.type==='daily') return a;
-      if(t.type==='session') return a+unitCount(ts);
+      if(t.type==='session') return a+unitCount(ts, t.total);
       return a+(ts.status==='完了'?1:0);
     },0);
     totalUnits+=subTotal; doneUnits+=subDone;
@@ -1087,7 +1206,7 @@ function renderList(){
     groups[key].forEach(({subject,task})=>{
       const ts = ensureTaskState(task.id, task);
       let statusLabel = '';
-      if(task.type==='session') statusLabel = `${unitCount(ts)}/${task.total}${task.unit}`;
+      if(task.type==='session') statusLabel = `${unitCount(ts, task.total)}/${task.total}${task.unit}`;
       else if(task.type==='daily') statusLabel = `のべ${(ts.doneDays||[]).length}日`;
       else statusLabel = ts.status;
       const item = document.createElement('div');
@@ -1116,9 +1235,247 @@ function computeCountdown(dueStr){
   return diff>=0 ? diff : null;
 }
 
+/* ---------- 宿題の設定タブ ---------- */
+const TYPE_LABEL = { single:'単発（未着手→完了）', session:'回数（マス目）', daily:'毎日' };
+
+function newTaskId(){
+  return 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+}
+function cloneTasks(list){ return list.map(t=>Object.assign({}, t)); }
+function resetDraft(){
+  draftTasks = cloneTasks(TASK_ROWS);
+  tasksDirty = false;
+  editingIndex = null;
+}
+function markDirty(){ tasksDirty = true; renderSettings(); }
+
+// 未保存の変更を捨ててよいか確認する（捨ててよい・変更なしなら true）
+function confirmDiscardTasks(){
+  if(!tasksDirty) return true;
+  if(!confirm('宿題の設定に保存していない変更があります。変更を破棄しますか？')) return false;
+  resetDraft();
+  hideTaskForm();
+  renderSettings();
+  return true;
+}
+
+function subjectColors(list){
+  const map = new Map();
+  list.forEach(t=>{
+    const k = String(t.subject||'').trim() || 'その他';
+    if(!map.has(k)) map.set(k, PALETTE[map.size % PALETTE.length]);
+  });
+  return map;
+}
+
+function taskSummary(t){
+  const type = taskType(t);
+  const parts = [];
+  if(type==='session') parts.push(`${t.num}${String(t.unit||'').trim()||'回'}`);
+  else if(type==='daily') parts.push('毎日');
+  else parts.push('単発');
+  const due = normalizeDue(t.due);
+  if(due) parts.push('提出：' + due);
+  return parts.join('　');
+}
+
+function renderSettings(){
+  const unavailable = document.getElementById('settings-unavailable');
+  const body = document.getElementById('settings-body');
+  if(!canEditTasks){
+    body.style.display = 'none';
+    unavailable.style.display = 'block';
+    unavailable.innerHTML = (currentProfile && currentProfile.member)
+      ? 'スプレッドシートの Apps Script が古いため、アプリから宿題を変更できません。<br>セットアップ手順書の「手順3」のコードに貼り替え、「デプロイを管理」→ 鉛筆アイコン →「新バージョン」で再デプロイしてください。'
+      : 'この子は1人用（旧形式）のスプレッドシートのため、宿題の変更はスプレッドシートで行ってください。';
+    return;
+  }
+  unavailable.style.display = 'none';
+  body.style.display = 'block';
+
+  const list = document.getElementById('task-editor-list');
+  const colors = subjectColors(draftTasks);
+  if(draftTasks.length===0){
+    list.innerHTML = '<div class="empty-note">宿題がありません。「＋ 追加」から登録してください。</div>';
+  } else {
+    list.innerHTML = draftTasks.map((t, i)=>{
+      const subj = String(t.subject||'').trim() || 'その他';
+      return `
+      <div class="edit-row${editingIndex===i?' editing':''}">
+        <span class="tag" style="background:${colors.get(subj)}"></span>
+        <div class="body">
+          <div class="name">${escapeHtml(t.title)}</div>
+          <div class="meta">${escapeHtml(subj)}　${escapeHtml(taskSummary(t))}</div>
+        </div>
+        <div class="ops">
+          <button class="icon-btn" data-op="up" data-i="${i}" ${i===0?'disabled':''} aria-label="上へ">▲</button>
+          <button class="icon-btn" data-op="down" data-i="${i}" ${i===draftTasks.length-1?'disabled':''} aria-label="下へ">▼</button>
+          <button class="icon-btn text" data-op="edit" data-i="${i}">編集</button>
+          <button class="icon-btn text danger" data-op="del" data-i="${i}">削除</button>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  const saveBtn = document.getElementById('save-tasks-btn');
+  saveBtn.disabled = !tasksDirty;
+  saveBtn.textContent = tasksDirty ? '変更をスプレッドシートに保存する' : '変更はありません';
+  document.getElementById('settings-dirty').style.display = tasksDirty ? 'block' : 'none';
+}
+
+function openTaskForm(index){
+  editingIndex = index;
+  const isNew = index === 'new';
+  const t = isNew ? { subject:'', title:'', num:'', unit:'', due:'', note:'' } : draftTasks[index];
+  const type = isNew ? 'single' : taskType(t);
+  document.getElementById('task-form-title').textContent = isNew ? '宿題を追加' : '宿題を編集';
+  document.getElementById('tf-subject').value = t.subject || '';
+  document.getElementById('tf-title').value = t.title || '';
+  document.getElementById('tf-type').value = type;
+  document.getElementById('tf-num').value = type==='session' ? t.num : '';
+  document.getElementById('tf-unit').value = type==='session' ? (t.unit || '') : '';
+  document.getElementById('tf-due').value = normalizeDue(t.due);
+  document.getElementById('tf-note').value = t.note || '';
+  document.getElementById('tf-err').textContent = '';
+  // 教科の候補
+  const subjects = [...new Set(draftTasks.map(x=>String(x.subject||'').trim()).filter(Boolean))];
+  document.getElementById('tf-subject-list').innerHTML = subjects.map(s=>`<option value="${escapeHtml(s)}">`).join('');
+  updateTaskFormType();
+  const card = document.getElementById('task-form-card');
+  card.style.display = 'block';
+  document.getElementById('settings-save-bar').style.display = 'none'; // フォームのボタンと重ならないように
+  renderSettings();
+  card.scrollIntoView({ behavior:'smooth', block:'start' });
+}
+
+function hideTaskForm(){
+  document.getElementById('task-form-card').style.display = 'none';
+  document.getElementById('settings-save-bar').style.display = '';
+}
+
+function closeTaskForm(){
+  editingIndex = null;
+  hideTaskForm();
+  renderSettings();
+}
+
+function updateTaskFormType(){
+  const type = document.getElementById('tf-type').value;
+  document.getElementById('tf-session-fields').style.display = type==='session' ? 'flex' : 'none';
+  const hint = {
+    single:'「未着手／進行中／完了」で管理します（読書感想文・自由研究など）',
+    session:'第1回、第2回…と1つずつ記録します（ドリル・プリントなど）',
+    daily:'その日にやったらチェックを入れます（音読・日記など）'
+  };
+  document.getElementById('tf-type-hint').textContent = hint[type];
+}
+
+function submitTaskForm(){
+  const err = document.getElementById('tf-err');
+  const title = document.getElementById('tf-title').value.trim();
+  const subject = document.getElementById('tf-subject').value.trim();
+  const type = document.getElementById('tf-type').value;
+  const numRaw = document.getElementById('tf-num').value.trim();
+  const unitRaw = document.getElementById('tf-unit').value.trim();
+  const due = document.getElementById('tf-due').value.trim();
+  const note = document.getElementById('tf-note').value.trim();
+  if(!title){ err.textContent = 'タイトルを入力してください。'; return; }
+  let num = '', unit = '';
+  if(type==='session'){
+    const n = Number(numRaw.replace(/[０-９]/g, c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)));
+    if(!Number.isInteger(n) || n < 2 || n > 500){ err.textContent = '回数は2〜500の数字で入力してください。'; return; }
+    if(unitRaw === '毎日'){ err.textContent = '単位に「毎日」は使えません。毎日やる宿題は、種類で「毎日」を選んでください。'; return; }
+    num = String(n); unit = unitRaw || '回';
+  } else if(type==='daily'){
+    unit = '毎日';
+  }
+  const next = { subject, title, num, unit, due, note };
+
+  if(editingIndex === 'new'){
+    next.id = newTaskId();
+    draftTasks.push(next);
+  } else {
+    const prev = draftTasks[editingIndex];
+    next.id = prev.id;
+    if(taskType(prev) !== type){
+      if(!confirm('宿題の種類を変えると、この宿題のこれまでの記録は表示されなくなります。変更しますか？')) return;
+      next.id = newTaskId(); // 記録の形が変わるため別の宿題として扱う
+    }
+    draftTasks[editingIndex] = next;
+  }
+  hideTaskForm();
+  editingIndex = null;
+  markDirty();
+}
+
+function onEditListClick(ev){
+  const btn = ev.target.closest('button[data-op]');
+  if(!btn) return;
+  const i = Number(btn.dataset.i);
+  const op = btn.dataset.op;
+  if(op==='up' && i>0){
+    [draftTasks[i-1], draftTasks[i]] = [draftTasks[i], draftTasks[i-1]];
+    if(editingIndex!==null) closeTaskForm();
+    markDirty();
+  } else if(op==='down' && i<draftTasks.length-1){
+    [draftTasks[i+1], draftTasks[i]] = [draftTasks[i], draftTasks[i+1]];
+    if(editingIndex!==null) closeTaskForm();
+    markDirty();
+  } else if(op==='edit'){
+    openTaskForm(i);
+  } else if(op==='del'){
+    if(!confirm(`「${draftTasks[i].title}」を削除しますか？\n（これまでの記録は表示されなくなります）`)) return;
+    draftTasks.splice(i, 1);
+    if(editingIndex!==null) closeTaskForm();
+    markDirty();
+  }
+}
+
+async function saveTasks(){
+  if(!tasksDirty || !canEditTasks) return;
+  const btn = document.getElementById('save-tasks-btn');
+  const flash = document.getElementById('settings-flash');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span>保存中…';
+  flash.textContent = '';
+  const sent = draftTasks.map(t=>({ id:t.id, subject:t.subject, title:t.title, num:t.num, unit:t.unit, due:normalizeDue(t.due), note:t.note }));
+  const expected = sent.map(t=>t.id).join(',');
+  let ok = false;
+  try{
+    await fetch(GAS_URL, {
+      method:'POST', mode:'no-cors',
+      headers:{ 'Content-Type':'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action:'saveTasks', member: currentProfile.member, tasks: sent })
+    });
+    // 応答が読めないため、読み直して反映を確かめる（反映が遅れることがあるので2回まで）
+    for(let attempt=0; attempt<2 && !ok; attempt++){
+      if(attempt) await new Promise(r=>setTimeout(r, 1500));
+      const data = await fetchAll(GAS_URL, currentProfile.member);
+      const got = parseTaskRows(data.config).map(t=>t.id).join(',');
+      if(got === expected || attempt === 1){
+        applyData(data);
+        ok = (got === expected);
+      }
+    }
+  }catch(e){
+    console.error('宿題の保存に失敗', e);
+  }
+  if(ok){
+    renderToday(); renderProgress(); renderList(); renderSettings();
+    flash.textContent = '✓ 保存しました。今日の記録・進捗にも反映されています。';
+    setTimeout(()=>{ flash.textContent=''; }, 3000);
+  } else {
+    btn.disabled = false;
+    renderSettings();
+    flash.textContent = '保存を確認できませんでした。通信環境を確認して、もう一度「保存」を押してください。';
+  }
+}
+
 /* ---------- タブ・イベント ---------- */
 document.querySelectorAll('nav.tabs button').forEach(btn=>{
   btn.addEventListener('click', ()=>{
+    const leaving = document.querySelector('nav.tabs button.active');
+    if(leaving && leaving.dataset.tab==='settings' && btn.dataset.tab!=='settings' && !confirmDiscardTasks()) return;
     document.querySelectorAll('nav.tabs button').forEach(b=>b.classList.remove('active'));
     document.querySelectorAll('section.panel').forEach(p=>p.classList.remove('active'));
     btn.classList.add('active');
@@ -1156,6 +1513,15 @@ on('setup-btn', 'click', ()=>{
   );
 });
 on('settings-link', 'click', showPicker);
+on('add-task-btn', 'click', ()=> openTaskForm('new'));
+on('tf-ok', 'click', submitTaskForm);
+on('tf-cancel', 'click', closeTaskForm);
+on('tf-type', 'change', updateTaskFormType);
+on('task-editor-list', 'click', onEditListClick);
+on('save-tasks-btn', 'click', saveTasks);
+window.addEventListener('beforeunload', (ev)=>{
+  if(tasksDirty){ ev.preventDefault(); ev.returnValue = ''; }
+});
 
 /* ---------- 初期化 ---------- */
 (function init(){
