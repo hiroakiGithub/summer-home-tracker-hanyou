@@ -223,6 +223,37 @@
 
   .profile-open-btn.loading{ opacity:0.55; }
 
+  /* 演出 */
+  header{ position:relative; }
+  .sound-btn{ position:absolute; top:22px; right:16px; border:1px solid var(--line); background:#fff; color:var(--ink-soft);
+    font-size:12px; font-weight:700; padding:6px 10px; border-radius:20px; font-family:inherit; }
+  @keyframes shake{ 0%,100%{transform:translate(0,0)} 15%{transform:translate(-6px,2px) rotate(-0.6deg)} 30%{transform:translate(5px,-2px) rotate(0.5deg)}
+    45%{transform:translate(-4px,1px)} 60%{transform:translate(3px,-1px)} 75%{transform:translate(-2px,0)} }
+  @keyframes shake-strong{ 0%,100%{transform:translate(0,0)} 10%{transform:translate(-12px,4px) rotate(-1.2deg)} 20%{transform:translate(11px,-4px) rotate(1deg)}
+    30%{transform:translate(-10px,3px) rotate(-0.8deg)} 45%{transform:translate(8px,-2px)} 60%{transform:translate(-5px,1px)} 80%{transform:translate(3px,0)} }
+  body.shake{ animation:shake .5s ease-out; }
+  body.shake-strong{ animation:shake-strong .7s ease-out; }
+  @keyframes pop{ 0%{transform:scale(1)} 35%{transform:scale(1.28)} 65%{transform:scale(0.94)} 100%{transform:scale(1)} }
+  .pop{ animation:pop .32s ease-out; }
+  .confetti-canvas{ position:fixed; top:0; left:0; width:100vw; height:100vh; pointer-events:none; z-index:150; }
+  .celebrate{ position:fixed; inset:0; z-index:160; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; }
+  .celebrate .stamp{
+    width:150px; height:150px; border-radius:50%; border:6px solid var(--stamp); color:var(--stamp);
+    display:flex; align-items:center; justify-content:center; text-align:center; background:#fff;
+    font-family:'M PLUS Rounded 1c'; font-weight:800; font-size:22px; line-height:1.3; white-space:pre-line;
+    box-shadow:0 0 0 4px rgba(255,255,255,0.9), 0 10px 30px rgba(232,72,58,0.25);
+    animation:stamp-in .45s cubic-bezier(.2,1.6,.4,1) both; transform:rotate(-12deg);
+  }
+  .celebrate.big .stamp{ width:180px; height:180px; font-size:46px; border-width:8px; }
+  .celebrate .stamp-sub{
+    font-family:'M PLUS Rounded 1c'; font-weight:800; font-size:16px; color:var(--ink); background:#fff;
+    padding:8px 16px; border-radius:20px; box-shadow:var(--shadow); animation:sub-in .4s .25s ease-out both; max-width:86vw; text-align:center;
+  }
+  @keyframes stamp-in{ 0%{transform:scale(2.6) rotate(-12deg); opacity:0} 60%{transform:scale(0.9) rotate(-12deg); opacity:1} 100%{transform:scale(1) rotate(-12deg)} }
+  @keyframes sub-in{ from{opacity:0; transform:translateY(10px)} to{opacity:1; transform:none} }
+  .celebrate.out{ transition:opacity .45s; opacity:0; }
+  @media (prefers-reduced-motion: reduce){ .celebrate .stamp, .celebrate .stamp-sub, .pop{ animation:none; } }
+
   /* 宿題の設定 */
   .settings-head{ display:flex; align-items:center; justify-content:space-between; margin-bottom:6px; }
   .settings-head h3{ margin:0; font-size:15px; }
@@ -258,6 +289,7 @@
   <h1><span class="sun"></span>宿題トラッカー</h1>
   <p id="header-sub">毎日ちょっとずつ記録しよう</p>
   <button class="settings-link" id="settings-link" style="display:none;">接続先を変更する</button>
+  <button class="sound-btn" id="sound-btn" aria-label="効果音の切り替え">🔊 音あり</button>
 </header>
 
 <nav class="tabs" id="main-tabs" style="display:none;">
@@ -852,9 +884,10 @@ function showApp(){
   link.textContent = 'メンバーを切り替える';
   document.getElementById('header-sub').textContent = currentProfileName + ' さんの記録';
   document.querySelectorAll('section.panel').forEach(p=>p.classList.remove('active'));
-  document.getElementById('panel-today').classList.add('active');
+  // 開いたときは進捗タブを表示する
+  document.getElementById('panel-progress').classList.add('active');
   document.querySelectorAll('nav.tabs button').forEach(b=>b.classList.remove('active'));
-  document.querySelector('nav.tabs button[data-tab=today]').classList.add('active');
+  document.querySelector('nav.tabs button[data-tab=progress]').classList.add('active');
   // メンバーごとに状態をリセット
   for(const k in dailyInput) delete dailyInput[k];
   currentDate = todayStr();
@@ -1006,6 +1039,8 @@ function renderToday(){
       } else {
         pend[unit] = 'add';
       }
+      playTap(pend[unit] === 'add');
+      lastTapped = `.unit-chip[data-task="${taskId}"][data-unit="${unit}"]`;
       renderToday();
     });
   });
@@ -1015,6 +1050,8 @@ function renderToday(){
       const ts = state.tasksState[taskId] || {};
       const cur = (taskId in dailyInput) ? dailyInput[taskId] : (ts.doneDays||[]).includes(currentDate);
       dailyInput[taskId] = !cur;
+      playTap(!cur);
+      lastTapped = `.daily-toggle[data-task="${taskId}"] .box`;
       renderToday();
     });
   });
@@ -1022,6 +1059,8 @@ function renderToday(){
     pillGroup.querySelectorAll('.pill').forEach(p=>{
       p.addEventListener('click', ()=>{
         dailyInput[pillGroup.dataset.task] = p.dataset.status;
+        playTap(p.dataset.status !== '未着手');
+        lastTapped = `.pills[data-task="${pillGroup.dataset.task}"] .pill[data-status="${p.dataset.status}"]`;
         renderToday();
       });
     });
@@ -1029,11 +1068,19 @@ function renderToday(){
 
   const diaryBox = document.getElementById('diary');
   diaryBox.value = (logEntry && logEntry.diary) || '';
+
+  if(lastTapped){
+    const el = container.querySelector(lastTapped);
+    if(el && !reducedMotion()) el.classList.add('pop');
+    lastTapped = null;
+  }
 }
 
 /* ---------- 保存 ---------- */
 async function saveToday(){
   const entries = [];
+  const completed = []; // この保存で終わった宿題の名前
+  let doneCount = 0;    // 取り消し以外の記録の数
   SUBJECTS.forEach(subject=>{
     subject.tasks.forEach(task=>{
       if(!(task.id in dailyInput)) return;
@@ -1042,15 +1089,18 @@ async function saveToday(){
         const pend = dailyInput[task.id];
         if(pend && typeof pend==='object'){
           if(!ts.units) ts.units = {};
+          const before = unitCount(ts, task.total);
           Object.keys(pend).forEach(unit=>{
             if(pend[unit]==='add'){
               ts.units[unit] = currentDate;
+              doneCount++;
               entries.push({taskId:task.id, label:subject.name+'：'+task.name, note:`第${unit}${task.unit} 実施（${fmtDate(currentDate)}）`});
             } else if(pend[unit]==='remove'){
               delete ts.units[unit];
               entries.push({taskId:task.id, label:subject.name+'：'+task.name, note:`第${unit}${task.unit} 取り消し`});
             }
           });
+          if(before < task.total && unitCount(ts, task.total) >= task.total) completed.push(task.name);
         }
       } else if(task.type==='daily'){
         const on = dailyInput[task.id];
@@ -1059,6 +1109,7 @@ async function saveToday(){
         if(on && idx===-1){
           ts.doneDays.push(currentDate);
           ts.doneDays.sort();
+          doneCount++;
           entries.push({taskId:task.id, label:subject.name+'：'+task.name, note:`実施（${fmtDate(currentDate)}）`});
         }
         if(!on && idx>-1){
@@ -1068,6 +1119,8 @@ async function saveToday(){
       } else {
         const newStatus = dailyInput[task.id];
         if(newStatus!==ts.status){
+          if(newStatus==='完了') completed.push(task.name);
+          if(newStatus!=='未着手') doneCount++;
           ts.status = newStatus;
           entries.push({taskId:task.id, label:subject.name+'：'+task.name, note:newStatus});
         }
@@ -1093,6 +1146,7 @@ async function saveToday(){
   flash.textContent = ok ? '✓ 保存しました。おつかれさま。' : '保存に失敗しました。通信環境を確認してください。';
   for(const k in dailyInput) delete dailyInput[k];
   renderToday(); renderProgress(); renderList();
+  if(ok && (doneCount > 0 || completed.length)) celebrate(doneCount, completed);
   setTimeout(()=>{ flash.textContent=''; }, 2500);
 }
 
@@ -1233,6 +1287,167 @@ function computeCountdown(dueStr){
   const today0 = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const diff = Math.ceil((target - today0)/86400000);
   return diff>=0 ? diff : null;
+}
+
+/* ---------- 演出（効果音・振動・紙吹雪） ---------- */
+const SOUND_KEY = 'hw-tracker-sound';
+let audioCtx = null;
+let lastTapped = null; // 直前にタップした要素（再描画後に弾む演出を付ける）
+
+function soundOn(){
+  try{ return localStorage.getItem(SOUND_KEY) !== 'off'; }catch(e){ return true; }
+}
+function updateSoundBtn(){
+  const b = document.getElementById('sound-btn');
+  if(b) b.textContent = soundOn() ? '🔊 音あり' : '🔇 音なし';
+}
+function toggleSound(){
+  try{ localStorage.setItem(SOUND_KEY, soundOn() ? 'off' : 'on'); }catch(e){}
+  updateSoundBtn();
+  if(soundOn()) playTap();
+}
+function reducedMotion(){
+  return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+// iPhone・iPadは、画面に触れたタイミングで音を有効にしておく必要がある
+function unlockAudio(){
+  try{
+    if(!audioCtx){
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if(!AC) return;
+      audioCtx = new AC();
+    }
+    if(audioCtx.state === 'suspended') audioCtx.resume();
+  }catch(e){}
+}
+
+function tone(freq, start, dur, opts){
+  const o = opts || {};
+  const ctx = audioCtx;
+  const t0 = ctx.currentTime + start;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = o.type || 'sine';
+  osc.frequency.setValueAtTime(freq, t0);
+  if(o.slideTo) osc.frequency.exponentialRampToValueAtTime(o.slideTo, t0 + dur);
+  const vol = o.vol || 0.18;
+  gain.gain.setValueAtTime(0.0001, t0);
+  gain.gain.exponentialRampToValueAtTime(vol, t0 + 0.012);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  osc.connect(gain).connect(ctx.destination);
+  osc.start(t0);
+  osc.stop(t0 + dur + 0.05);
+}
+
+function canPlay(){
+  if(!soundOn()) return false;
+  unlockAudio();
+  return !!audioCtx;
+}
+
+// マス目・チェックをタップしたときの「ポン」
+function playTap(on){
+  if(canPlay()){
+    if(on === false) tone(520, 0, 0.09, { type:'sine', slideTo:380, vol:0.12 });
+    else tone(660, 0, 0.11, { type:'sine', slideTo:990, vol:0.16 });
+  }
+  if(navigator.vibrate) navigator.vibrate(12);
+}
+
+// 保存したときの「キラリン」
+function playChime(){
+  if(!canPlay()) return;
+  [1046.5, 1318.5, 1568, 2093].forEach((f, i)=> tone(f, i*0.075, 0.5, { type:'triangle', vol:0.14 }));
+  tone(3136, 0.33, 0.35, { type:'sine', vol:0.05 });
+}
+
+// 宿題が完了したときのファンファーレ
+function playFanfare(){
+  if(!canPlay()) return;
+  const notes = [[523.3,0,0.14],[659.3,0.14,0.14],[784,0.28,0.14],[1046.5,0.42,0.7]];
+  notes.forEach(([f,s,d])=>{
+    tone(f, s, d, { type:'square', vol:0.07 });
+    tone(f*2, s, d, { type:'triangle', vol:0.06 });
+  });
+  [1318.5,1568,2093,2637].forEach((f,i)=> tone(f, 0.6 + i*0.06, 0.45, { type:'sine', vol:0.05 }));
+}
+
+function shakeScreen(strong){
+  if(navigator.vibrate) navigator.vibrate(strong ? [40,60,40,60,120] : [25,40,50]);
+  if(reducedMotion()) return;
+  const el = document.body;
+  el.classList.remove('shake','shake-strong');
+  void el.offsetWidth; // アニメーションをやり直す
+  el.classList.add(strong ? 'shake-strong' : 'shake');
+  setTimeout(()=> el.classList.remove('shake','shake-strong'), 700);
+}
+
+function confetti(count){
+  if(reducedMotion()) return;
+  const canvas = document.createElement('canvas');
+  canvas.className = 'confetti-canvas';
+  const dpr = window.devicePixelRatio || 1;
+  const W = window.innerWidth, H = window.innerHeight;
+  canvas.width = W * dpr; canvas.height = H * dpr;
+  document.body.appendChild(canvas);
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+  const colors = PALETTE.concat(['#FFC145','#FFE29A']);
+  const parts = Array.from({ length:count }, ()=>{
+    const fromLeft = Math.random() < 0.5;
+    return {
+      x: fromLeft ? -10 : W + 10, y: H * (0.55 + Math.random()*0.3),
+      vx: (fromLeft ? 1 : -1) * (4 + Math.random()*7), vy: -(9 + Math.random()*9),
+      w: 6 + Math.random()*6, h: 8 + Math.random()*8,
+      rot: Math.random()*Math.PI, vr: (Math.random()-0.5)*0.4,
+      color: colors[Math.floor(Math.random()*colors.length)]
+    };
+  });
+  const start = performance.now();
+  (function frame(now){
+    const t = now - start;
+    ctx.clearRect(0, 0, W, H);
+    parts.forEach(p=>{
+      p.vy += 0.32; p.vx *= 0.99; p.x += p.vx; p.y += p.vy; p.rot += p.vr;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, 1 - t/2600);
+      ctx.translate(p.x, p.y); ctx.rotate(p.rot);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(-p.w/2, -p.h/2, p.w, p.h * Math.abs(Math.cos(p.rot*2)));
+      ctx.restore();
+    });
+    if(t < 2600) requestAnimationFrame(frame); else canvas.remove();
+  })(start);
+}
+
+// 画面中央にハンコを押す
+function showStamp(main, sub, big){
+  const old = document.getElementById('celebrate-stamp');
+  if(old) old.remove();
+  const el = document.createElement('div');
+  el.id = 'celebrate-stamp';
+  el.className = 'celebrate' + (big ? ' big' : '');
+  el.innerHTML = `<div class="stamp"><span>${escapeHtml(main)}</span></div>${sub ? `<div class="stamp-sub">${escapeHtml(sub)}</div>` : ''}`;
+  el.addEventListener('click', ()=> el.remove());
+  document.body.appendChild(el);
+  setTimeout(()=>{ el.classList.add('out'); }, big ? 2200 : 1500);
+  setTimeout(()=>{ el.remove(); }, big ? 2700 : 2000);
+}
+
+function celebrate(doneCount, completed){
+  if(completed.length){
+    playFanfare();
+    shakeScreen(true);
+    confetti(170);
+    const sub = completed.length === 1 ? `「${completed[0]}」ぜんぶ終わり！` : `${completed.length}つの宿題がぜんぶ終わり！`;
+    showStamp('完了', sub, true);
+  } else {
+    playChime();
+    shakeScreen(false);
+    confetti(60);
+    showStamp('よく\nできました', `今日 ${doneCount}こ 記録したよ`, false);
+  }
 }
 
 /* ---------- 宿題の設定タブ ---------- */
@@ -1513,6 +1728,9 @@ on('setup-btn', 'click', ()=>{
   );
 });
 on('settings-link', 'click', showPicker);
+on('sound-btn', 'click', toggleSound);
+document.addEventListener('pointerdown', unlockAudio, { passive:true });
+updateSoundBtn();
 on('add-task-btn', 'click', ()=> openTaskForm('new'));
 on('tf-ok', 'click', submitTaskForm);
 on('tf-cancel', 'click', closeTaskForm);
