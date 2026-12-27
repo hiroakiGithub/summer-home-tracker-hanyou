@@ -45,19 +45,17 @@
 
   nav.tabs{
     position:sticky; top:0; z-index:10;
-    display:flex; gap:6px; padding:10px 12px 0;
-    background:var(--bg); border-bottom:1px solid var(--line);
+    display:flex; gap:5px; padding:8px 8px;
+    background:var(--bg); border-bottom:3px solid var(--ink);
   }
   nav.tabs button{
-    flex:1; border:none; background:var(--card); color:var(--ink-soft);
+    flex:1; background:#DDE7E2; color:#5E7A75; border:2px solid transparent;
     font-family:'M PLUS Rounded 1c', sans-serif; font-weight:700; font-size:13px;
-    padding:12px 2px; border-radius:12px 12px 0 0; white-space:nowrap;
-    border:1px solid var(--line); border-bottom:none;
-    position:relative; top:1px;
+    padding:12px 2px; border-radius:12px; white-space:nowrap;
   }
   nav.tabs button.active{
-    color:var(--ink); background:var(--paper);
-    border-color:var(--line); box-shadow: 0 -2px 6px rgba(18,60,60,0.05);
+    color:#fff; background:var(--stamp); border-color:var(--stamp); font-weight:800;
+    box-shadow:0 4px 12px rgba(232,72,58,0.4); transform:translateY(-1px);
   }
 
   main{ padding:16px 14px 10px; max-width:720px; margin:0 auto; }
@@ -244,32 +242,56 @@
   header{ position:relative; }
   .sound-btn{ position:absolute; top:22px; right:16px; border:1px solid var(--line); background:#fff; color:var(--ink-soft);
     font-size:12px; font-weight:700; padding:6px 10px; border-radius:20px; font-family:inherit; }
-  @keyframes shake{ 0%,100%{transform:translate(0,0)} 15%{transform:translate(-6px,2px) rotate(-0.6deg)} 30%{transform:translate(5px,-2px) rotate(0.5deg)}
-    45%{transform:translate(-4px,1px)} 60%{transform:translate(3px,-1px)} 75%{transform:translate(-2px,0)} }
-  @keyframes shake-strong{ 0%,100%{transform:translate(0,0)} 10%{transform:translate(-12px,4px) rotate(-1.2deg)} 20%{transform:translate(11px,-4px) rotate(1deg)}
-    30%{transform:translate(-10px,3px) rotate(-0.8deg)} 45%{transform:translate(8px,-2px)} 60%{transform:translate(-5px,1px)} 80%{transform:translate(3px,0)} }
-  body.shake{ animation:shake .5s ease-out; }
-  body.shake-strong{ animation:shake-strong .7s ease-out; }
-  @keyframes pop{ 0%{transform:scale(1)} 35%{transform:scale(1.28)} 65%{transform:scale(0.94)} 100%{transform:scale(1)} }
-  .pop{ animation:pop .32s ease-out; }
-  .confetti-canvas{ position:fixed; top:0; left:0; width:100vw; height:100vh; pointer-events:none; z-index:150; }
-  .celebrate{ position:fixed; inset:0; z-index:160; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; }
+  @keyframes shake{ 0%,100%{transform:translate(0,0)} 15%{transform:translate(-10px,4px) rotate(-1deg)} 30%{transform:translate(9px,-4px) rotate(0.9deg)}
+    45%{transform:translate(-7px,2px)} 60%{transform:translate(5px,-2px)} 75%{transform:translate(-3px,0)} }
+  @keyframes shake-strong{ 0%,100%{transform:translate(0,0) scale(1)} 8%{transform:translate(-22px,10px) rotate(-2.5deg) scale(1.04)} 18%{transform:translate(20px,-10px) rotate(2.2deg) scale(1.04)}
+    28%{transform:translate(-18px,8px) rotate(-1.8deg)} 40%{transform:translate(15px,-6px) rotate(1.4deg)} 55%{transform:translate(-11px,4px)} 70%{transform:translate(8px,-3px)} 85%{transform:translate(-4px,1px)} }
+  /* body全体を動かすと固定表示の演出までずれるため、中身だけを揺らす */
+  body.shake > header, body.shake > nav, body.shake > main{ animation:shake .45s ease-out; }
+  body.shake-strong > header, body.shake-strong > nav, body.shake-strong > main{ animation:shake-strong .8s ease-out; }
+  body{ overflow-x:hidden; }
+  @keyframes pop{ 0%{transform:scale(1)} 30%{transform:scale(1.7) rotate(-10deg)} 55%{transform:scale(0.85) rotate(7deg)} 75%{transform:scale(1.15)} 100%{transform:scale(1)} }
+  .pop{ animation:pop .5s ease-out; position:relative; z-index:5; }
+
+  .fx-canvas{ position:fixed; top:0; left:0; width:100vw; height:100vh; pointer-events:none; z-index:170; }
+  .fx-word{
+    position:fixed; z-index:175; pointer-events:none; white-space:nowrap; font-family:'M PLUS Rounded 1c'; font-weight:800; font-size:30px;
+    color:#FFD400; -webkit-text-stroke:6px #C4261D; paint-order:stroke fill; animation:word-up .9s ease-out both;
+  }
+  @keyframes word-up{ 0%{transform:translate(-50%,0) scale(0.2); opacity:0} 25%{transform:translate(-50%,-45px) scale(1.5) rotate(-8deg); opacity:1}
+    70%{transform:translate(-50%,-75px) scale(1.15) rotate(4deg); opacity:1} 100%{transform:translate(-50%,-120px) scale(1); opacity:0} }
+
+  .celebrate{ position:fixed; inset:0; z-index:160; overflow:hidden; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px;
+    background:radial-gradient(circle at 50% 45%, rgba(255,214,0,0.55), rgba(255,98,48,0.72) 55%, rgba(90,20,110,0.85)); animation:fade-in .2s both; }
+  .celebrate.big{ background:radial-gradient(circle at 50% 45%, rgba(255,240,120,0.7), rgba(232,40,130,0.75) 50%, rgba(30,20,110,0.92)); }
+  .celebrate .rays{ position:absolute; left:50%; top:45%; width:240vmax; height:240vmax; margin:-120vmax 0 0 -120vmax; border-radius:50%;
+    background:repeating-conic-gradient(rgba(255,255,255,0.28) 0 9deg, transparent 9deg 20deg); animation:spin 9s linear infinite; }
+  /* 光るのは1回だけ（点滅はさせない） */
+  .celebrate .flash-once{ position:absolute; inset:0; background:#fff; opacity:0; animation:flash-once .6s ease-out; }
+  .celebrate .headline{ position:relative; display:flex; font-family:'M PLUS Rounded 1c'; font-weight:800; font-size:min(15vw,72px); white-space:nowrap; }
+  .celebrate .headline span{ display:inline-block; -webkit-text-stroke:10px #fff; paint-order:stroke fill; text-shadow:0 8px 18px rgba(0,0,0,0.35);
+    animation:letter-in .55s cubic-bezier(.2,1.8,.4,1) both, letter-jump .7s .7s ease-in-out infinite alternate; }
   .celebrate .stamp{
-    width:150px; height:150px; border-radius:50%; border:6px solid var(--stamp); color:var(--stamp);
+    position:relative; width:190px; height:190px; border-radius:50%; border:10px double var(--stamp); color:var(--stamp);
     display:flex; align-items:center; justify-content:center; text-align:center; background:#fff;
-    font-family:'M PLUS Rounded 1c'; font-weight:800; font-size:22px; line-height:1.3; white-space:pre-line;
-    box-shadow:0 0 0 4px rgba(255,255,255,0.9), 0 10px 30px rgba(232,72,58,0.25);
-    animation:stamp-in .45s cubic-bezier(.2,1.6,.4,1) both; transform:rotate(-12deg);
+    font-family:'M PLUS Rounded 1c'; font-weight:800; font-size:28px; line-height:1.3; white-space:pre-line;
+    box-shadow:0 0 0 8px #FFD400, 0 0 60px 20px rgba(255,230,90,0.85);
+    animation:stamp-in .5s .35s cubic-bezier(.2,1.6,.4,1) both, stamp-beat .6s .9s ease-in-out infinite alternate;
   }
-  .celebrate.big .stamp{ width:180px; height:180px; font-size:46px; border-width:8px; }
+  .celebrate.big .stamp{ width:220px; height:220px; font-size:60px; }
   .celebrate .stamp-sub{
-    font-family:'M PLUS Rounded 1c'; font-weight:800; font-size:16px; color:var(--ink); background:#fff;
-    padding:8px 16px; border-radius:20px; box-shadow:var(--shadow); animation:sub-in .4s .25s ease-out both; max-width:86vw; text-align:center;
+    position:relative; font-family:'M PLUS Rounded 1c'; font-weight:800; font-size:19px; color:var(--ink); background:#fff; border:4px solid #FFD400;
+    padding:10px 20px; border-radius:30px; box-shadow:var(--shadow); animation:sub-in .4s .7s ease-out both; max-width:88vw; text-align:center;
   }
-  @keyframes stamp-in{ 0%{transform:scale(2.6) rotate(-12deg); opacity:0} 60%{transform:scale(0.9) rotate(-12deg); opacity:1} 100%{transform:scale(1) rotate(-12deg)} }
-  @keyframes sub-in{ from{opacity:0; transform:translateY(10px)} to{opacity:1; transform:none} }
+  @keyframes fade-in{ from{opacity:0} to{opacity:1} }
+  @keyframes flash-once{ 0%{opacity:0} 20%{opacity:0.9} 100%{opacity:0} }
+  @keyframes letter-in{ 0%{transform:translateY(-60vh) scale(3) rotate(180deg); opacity:0} 100%{transform:none; opacity:1} }
+  @keyframes letter-jump{ from{translate:0 0; rotate:-7deg} to{translate:0 -18px; rotate:7deg} }
+  @keyframes stamp-in{ 0%{transform:scale(6) rotate(-200deg); opacity:0} 65%{transform:scale(0.8) rotate(-12deg); opacity:1} 100%{transform:scale(1) rotate(-12deg)} }
+  @keyframes stamp-beat{ from{scale:1} to{scale:1.09} }
+  @keyframes sub-in{ from{opacity:0; transform:translateY(60px) scale(0.4)} to{opacity:1; transform:none} }
   .celebrate.out{ transition:opacity .45s; opacity:0; }
-  @media (prefers-reduced-motion: reduce){ .celebrate .stamp, .celebrate .stamp-sub, .pop{ animation:none; } }
+  @media (prefers-reduced-motion: reduce){ .celebrate *, .pop{ animation:none !important; } .celebrate .rays, .celebrate .flash-once{ display:none; } .celebrate .stamp{ transform:rotate(-12deg); } }
 
   /* 宿題の設定 */
   .settings-head{ display:flex; align-items:center; justify-content:space-between; margin-bottom:6px; }
@@ -1504,107 +1526,242 @@ function canPlay(){
   return !!audioCtx;
 }
 
-// マス目・チェックをタップしたときの「ポン」
+// 紙や花火の弾けるような音
+function noise(start, dur, vol, freq){
+  const ctx = audioCtx;
+  const t0 = ctx.currentTime + start;
+  const buf = ctx.createBuffer(1, Math.ceil(ctx.sampleRate*dur), ctx.sampleRate);
+  const d = buf.getChannelData(0);
+  for(let i=0;i<d.length;i++) d[i] = (Math.random()*2-1) * Math.pow(1-i/d.length, 2);
+  const src = ctx.createBufferSource(); src.buffer = buf;
+  const filter = ctx.createBiquadFilter(); filter.type = 'bandpass'; filter.frequency.value = freq || 1800; filter.Q.value = 0.7;
+  const gain = ctx.createGain(); gain.gain.value = vol;
+  src.connect(filter).connect(gain).connect(ctx.destination);
+  src.start(t0);
+}
+
+let combo = 0, comboTimer = null;
+let lastPointer = null; // 最後に触れた位置（演出の中心）
+const TAP_WORDS = ['ナイス！','いいね！','すごい！','やったね！','天才！','最高！'];
+
+// マス目・チェックをタップしたときの演出。続けてタップするほど派手になる
 function playTap(on){
-  if(canPlay()){
-    if(on === false) tone(520, 0, 0.09, { type:'sine', slideTo:380, vol:0.12 });
-    else tone(660, 0, 0.11, { type:'sine', slideTo:990, vol:0.16 });
+  if(on === false){
+    combo = 0;
+    if(canPlay()) tone(520, 0, 0.09, { type:'sine', slideTo:380, vol:0.12 });
+    if(navigator.vibrate) navigator.vibrate(12);
+    return;
   }
-  if(navigator.vibrate) navigator.vibrate(12);
+  if(on === undefined){ // 音の切り替えの確認音
+    if(canPlay()) tone(660, 0, 0.11, { type:'sine', slideTo:990, vol:0.16 });
+    return;
+  }
+  combo++;
+  clearTimeout(comboTimer);
+  comboTimer = setTimeout(()=>{ combo = 0; }, 4000);
+  const level = Math.min(combo, 8);
+  if(canPlay()){
+    const base = 523.3 * Math.pow(2, (level-1)*2/12);
+    [1, 1.26, 1.5, 2].forEach((r,i)=> tone(base*r, i*0.045, 0.22, { type:'square', vol:0.07 }));
+    tone(base*4, 0.18, 0.3, { type:'triangle', vol:0.09 });
+    noise(0, 0.18, 0.25, 2500);
+  }
+  if(navigator.vibrate) navigator.vibrate([30,30,50]);
+  const x = lastPointer ? lastPointer.x : window.innerWidth/2;
+  const y = lastPointer ? lastPointer.y : window.innerHeight/2;
+  if(reducedMotion()) return;
+  burst(x, y, 45 + level*10, 1);
+  ring(x, y, '#FFD400'); ring(x, y, '#E8483A', 8);
+  floatWord(x, y, combo > 1 ? `${combo}れんぞく！` : TAP_WORDS[Math.floor(Math.random()*TAP_WORDS.length)]);
+  shakeScreen(false, true);
 }
 
-// 保存したときの「キラリン」
-function playChime(){
-  if(!canPlay()) return;
-  [1046.5, 1318.5, 1568, 2093].forEach((f, i)=> tone(f, i*0.075, 0.5, { type:'triangle', vol:0.14 }));
-  tone(3136, 0.33, 0.35, { type:'sine', vol:0.05 });
+function floatWord(x, y, text){
+  const el = document.createElement('div');
+  el.className = 'fx-word';
+  el.textContent = text;
+  el.style.left = Math.max(100, Math.min(window.innerWidth-100, x)) + 'px';
+  el.style.top = Math.max(100, y-30) + 'px';
+  document.body.appendChild(el);
+  setTimeout(()=> el.remove(), 900);
 }
 
-// 宿題が完了したときのファンファーレ
-function playFanfare(){
+/* 粒の描画（紙吹雪・星・絵文字・衝撃波を1枚の画面で動かす） */
+let fxCanvas = null, particles = [], fxRunning = false, fxTimers = [];
+const FX_COLORS = ['#FFD400','#FF3D7F','#00C2FF','#3DDC84','#FF7A00','#B45CFF','#FFFFFF','#E8483A'];
+const EMOJIS = ['⭐','🌟','✨','🎉','🎊','💮','🏅','💯'];
+const pick = a => a[Math.floor(Math.random()*a.length)];
+
+function addParticle(p){
+  if(reducedMotion() || particles.length > 900) return; // 古い端末で重くならないように上限を設ける
+  particles.push(Object.assign({ x:0, y:0, vx:0, vy:0, g:0.28, rot:Math.random()*6, vr:(Math.random()-0.5)*0.4, age:0, life:100, size:10, color:pick(FX_COLORS), kind:'paper' }, p));
+  startFx();
+}
+function burst(x, y, count, power){
+  for(let i=0;i<count;i++){
+    const a = Math.random()*Math.PI*2, v = (3 + Math.random()*10)*power;
+    const r = Math.random();
+    addParticle({ x, y, vx:Math.cos(a)*v, vy:Math.sin(a)*v-3, life:45+Math.random()*35,
+      kind: r<0.12 ? 'emoji' : r<0.55 ? 'star' : 'paper', emoji:pick(EMOJIS), size: r<0.12 ? 22+Math.random()*16 : 7+Math.random()*9 });
+  }
+}
+function ring(x, y, color, delay){
+  addParticle({ x, y, kind:'ring', color, g:0, life:28, age:-(delay||0) });
+}
+function cannons(count){
+  const W = window.innerWidth, H = window.innerHeight;
+  for(let i=0;i<count;i++){
+    const left = i%2===0;
+    addParticle({ x: left?0:W, y:H, vx:(left?1:-1)*(3+Math.random()*11), vy:-(11+Math.random()*15), life:150, size:8+Math.random()*10 });
+  }
+}
+function rain(count){
+  const W = window.innerWidth;
+  for(let i=0;i<count;i++){
+    const emoji = Math.random()<0.3;
+    addParticle({ x:Math.random()*W, y:-20-Math.random()*400, vx:(Math.random()-0.5)*2, vy:2+Math.random()*4, g:0.08, life:220,
+      kind: emoji?'emoji':'paper', emoji:pick(EMOJIS), size: emoji ? 20+Math.random()*22 : 8+Math.random()*9 });
+  }
+}
+function firework(){
+  const x = window.innerWidth*(0.15+Math.random()*0.7), y = window.innerHeight*(0.1+Math.random()*0.45);
+  const color = pick(FX_COLORS);
+  for(let i=0;i<48;i++){
+    const a = i/48*Math.PI*2, v = 6 + Math.random()*3;
+    addParticle({ x, y, vx:Math.cos(a)*v, vy:Math.sin(a)*v, g:0.12, life:50+Math.random()*20, kind:'spark', color, size:4+Math.random()*3 });
+  }
+  ring(x, y, color);
+  if(audioCtx && soundOn()){ noise(0, 0.5, 0.3, 700); tone(180, 0, 0.3, { type:'sine', slideTo:60, vol:0.2 }); }
+}
+
+function drawStar(ctx, r){
+  ctx.beginPath();
+  for(let i=0;i<10;i++){
+    const a = i*Math.PI/5 - Math.PI/2, len = i%2 ? r*0.45 : r;
+    ctx.lineTo(Math.cos(a)*len, Math.sin(a)*len);
+  }
+  ctx.closePath(); ctx.fill();
+}
+function startFx(){
+  if(fxRunning) return;
+  fxRunning = true;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const W = window.innerWidth, H = window.innerHeight;
+  fxCanvas = document.createElement('canvas');
+  fxCanvas.className = 'fx-canvas';
+  fxCanvas.width = W*dpr; fxCanvas.height = H*dpr;
+  document.body.appendChild(fxCanvas);
+  const ctx = fxCanvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+  (function frame(){
+    ctx.clearRect(0, 0, W, H);
+    particles = particles.filter(p=> ++p.age < p.life && p.y < H+60);
+    particles.forEach(p=>{
+      if(p.age < 0) return;
+      p.vy += p.g; p.vx *= 0.98; p.x += p.vx; p.y += p.vy; p.rot += p.vr;
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, (p.life-p.age)/20);
+      ctx.translate(p.x, p.y);
+      ctx.fillStyle = p.color;
+      if(p.kind==='ring'){
+        ctx.strokeStyle = p.color; ctx.lineWidth = Math.max(1, 14*(1-p.age/p.life));
+        ctx.beginPath(); ctx.arc(0, 0, p.age*7, 0, Math.PI*2); ctx.stroke();
+      } else if(p.kind==='spark'){
+        ctx.strokeStyle = p.color; ctx.lineWidth = p.size; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-p.vx*3, -p.vy*3); ctx.stroke();
+      } else if(p.kind==='emoji'){
+        ctx.rotate(p.rot*0.3); ctx.font = p.size + 'px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(p.emoji, 0, 0);
+      } else if(p.kind==='star'){
+        ctx.rotate(p.rot); drawStar(ctx, p.size);
+      } else {
+        ctx.rotate(p.rot); ctx.fillRect(-p.size/2, -p.size*0.7, p.size, p.size*1.4*Math.abs(Math.cos(p.rot*2)));
+      }
+      ctx.restore();
+    });
+    if(particles.length) requestAnimationFrame(frame);
+    else { fxCanvas.remove(); fxCanvas = null; fxRunning = false; }
+  })();
+}
+
+// 保存したときのファンファーレ（宿題が全部終わったときは長く盛大に）
+function playFanfare(big){
   if(!canPlay()) return;
-  const notes = [[523.3,0,0.14],[659.3,0.14,0.14],[784,0.28,0.14],[1046.5,0.42,0.7]];
+  for(let i=0;i<8;i++) noise(i*0.04, 0.06, 0.18 + i*0.03, 300); // ドラムロール
+  const t = 0.36;
+  tone(130, t, 0.5, { type:'sine', slideTo:45, vol:0.35 });
+  noise(t, 0.9, 0.35, 5000); // シンバル
+  const notes = big
+    ? [[523,0,.13],[523,.14,.13],[523,.28,.13],[659,.42,.4],[587,.84,.13],[659,.98,.13],[784,1.12,.3],[1047,1.45,1.1]]
+    : [[523,0,.11],[659,.11,.11],[784,.22,.11],[1047,.33,.7]];
   notes.forEach(([f,s,d])=>{
-    tone(f, s, d, { type:'square', vol:0.07 });
-    tone(f*2, s, d, { type:'triangle', vol:0.06 });
+    tone(f, t+s, d, { type:'square', vol:0.09 });
+    tone(f*1.5, t+s, d, { type:'triangle', vol:0.07 });
+    tone(f/2, t+s, d, { type:'sawtooth', vol:0.05 });
   });
-  [1318.5,1568,2093,2637].forEach((f,i)=> tone(f, 0.6 + i*0.06, 0.45, { type:'sine', vol:0.05 }));
+  for(let i=0;i<14;i++) tone(1568 + Math.random()*2000, t+0.5+i*0.07, 0.25, { type:'sine', vol:0.05 }); // キラキラ
+  const clapStart = big ? 2 : 1;
+  for(let i=0;i<(big?70:30);i++) noise(clapStart + Math.random()*(big?2.2:1.2), 0.04, 0.2, 1200 + Math.random()*1500); // 拍手
 }
 
-function shakeScreen(strong){
-  if(navigator.vibrate) navigator.vibrate(strong ? [40,60,40,60,120] : [25,40,50]);
+function shakeScreen(strong, silent){
+  if(!silent && navigator.vibrate) navigator.vibrate(strong ? [80,50,80,50,80,50,250] : [50,40,120]);
   if(reducedMotion()) return;
   const el = document.body;
   el.classList.remove('shake','shake-strong');
   void el.offsetWidth; // アニメーションをやり直す
   el.classList.add(strong ? 'shake-strong' : 'shake');
-  setTimeout(()=> el.classList.remove('shake','shake-strong'), 700);
+  clearTimeout(el.shakeTimer);
+  el.shakeTimer = setTimeout(()=> el.classList.remove('shake','shake-strong'), 850);
 }
 
-function confetti(count){
-  if(reducedMotion()) return;
-  const canvas = document.createElement('canvas');
-  canvas.className = 'confetti-canvas';
-  const dpr = window.devicePixelRatio || 1;
-  const W = window.innerWidth, H = window.innerHeight;
-  canvas.width = W * dpr; canvas.height = H * dpr;
-  document.body.appendChild(canvas);
-  const ctx = canvas.getContext('2d');
-  ctx.scale(dpr, dpr);
-  const colors = PALETTE.concat(['#FFC145','#FFE29A']);
-  const parts = Array.from({ length:count }, ()=>{
-    const fromLeft = Math.random() < 0.5;
-    return {
-      x: fromLeft ? -10 : W + 10, y: H * (0.55 + Math.random()*0.3),
-      vx: (fromLeft ? 1 : -1) * (4 + Math.random()*7), vy: -(9 + Math.random()*9),
-      w: 6 + Math.random()*6, h: 8 + Math.random()*8,
-      rot: Math.random()*Math.PI, vr: (Math.random()-0.5)*0.4,
-      color: colors[Math.floor(Math.random()*colors.length)]
-    };
-  });
-  const start = performance.now();
-  (function frame(now){
-    const t = now - start;
-    ctx.clearRect(0, 0, W, H);
-    parts.forEach(p=>{
-      p.vy += 0.32; p.vx *= 0.99; p.x += p.vx; p.y += p.vy; p.rot += p.vr;
-      ctx.save();
-      ctx.globalAlpha = Math.max(0, 1 - t/2600);
-      ctx.translate(p.x, p.y); ctx.rotate(p.rot);
-      ctx.fillStyle = p.color;
-      ctx.fillRect(-p.w/2, -p.h/2, p.w, p.h * Math.abs(Math.cos(p.rot*2)));
-      ctx.restore();
-    });
-    if(t < 2600) requestAnimationFrame(frame); else canvas.remove();
-  })(start);
+function endCelebration(){
+  fxTimers.forEach(clearTimeout); fxTimers = [];
+  particles = [];
+  const el = document.getElementById('celebrate-stamp');
+  if(el) el.remove();
 }
+const later = (ms, fn)=> fxTimers.push(setTimeout(fn, ms));
 
-// 画面中央にハンコを押す
-function showStamp(main, sub, big){
-  const old = document.getElementById('celebrate-stamp');
-  if(old) old.remove();
+// 画面全体のお祝い
+function showStamp(headline, main, sub, big){
+  endCelebration();
   const el = document.createElement('div');
   el.id = 'celebrate-stamp';
   el.className = 'celebrate' + (big ? ' big' : '');
-  el.innerHTML = `<div class="stamp"><span>${escapeHtml(main)}</span></div>${sub ? `<div class="stamp-sub">${escapeHtml(sub)}</div>` : ''}`;
-  el.addEventListener('click', ()=> el.remove());
+  const colors = ['#E8483A','#FF7A00','#E6A800','#1FA85B','#0090D9','#8A3FD1'];
+  const letters = [...headline].map((c,i)=>`<span style="color:${colors[i%colors.length]};animation-delay:${i*0.08}s,${0.7+i*0.08}s">${escapeHtml(c)}</span>`).join('');
+  el.innerHTML = `<div class="rays"></div><div class="flash-once"></div>
+    <div class="headline" style="font-size:min(${Math.floor(88/headline.length)}vw,72px)">${letters}</div>
+    <div class="stamp"><span>${escapeHtml(main)}</span></div>
+    <div class="stamp-sub">${escapeHtml(sub)}</div>`;
+  el.addEventListener('click', endCelebration); // タップですぐ閉じる
   document.body.appendChild(el);
-  setTimeout(()=>{ el.classList.add('out'); }, big ? 2200 : 1500);
-  setTimeout(()=>{ el.remove(); }, big ? 2700 : 2000);
+  const length = big ? 6000 : 3800;
+  later(length-500, ()=> el.classList.add('out'));
+  later(length, ()=> el.remove());
 }
 
 function celebrate(doneCount, completed){
-  if(completed.length){
-    playFanfare();
-    shakeScreen(true);
-    confetti(170);
+  const big = completed.length > 0;
+  if(big){
     const sub = completed.length === 1 ? `「${completed[0]}」ぜんぶ終わり！` : `${completed.length}つの宿題がぜんぶ終わり！`;
-    showStamp('完了', sub, true);
+    showStamp('完全制覇！！', '完了', sub, true);
   } else {
-    playChime();
-    shakeScreen(false);
-    confetti(60);
-    showStamp('よく\nできました', `今日 ${doneCount}こ 記録したよ`, false);
+    showStamp('すごい！！', 'よく\nできました', `今日 ${doneCount}こ 記録したよ`, false);
+  }
+  combo = 0;
+  playFanfare(big);
+  shakeScreen(big);
+  if(reducedMotion()) return;
+  const cx = window.innerWidth/2, cy = window.innerHeight*0.45;
+  cannons(big ? 220 : 130);
+  later(600, ()=>{ burst(cx, cy, big?160:100, 1.6); ring(cx, cy, '#FFFFFF'); ring(cx, cy, '#FFD400', 7); ring(cx, cy, '#FF3D7F', 14); shakeScreen(big, true); });
+  later(900, ()=> rain(big ? 180 : 80));
+  const shots = big ? 12 : 5;
+  for(let i=0;i<shots;i++) later(800 + i*350, firework);
+  if(big){
+    later(2000, ()=>{ cannons(200); shakeScreen(true); });
+    later(3400, ()=>{ cannons(160); rain(140); });
   }
 }
 
@@ -1883,7 +2040,7 @@ on('setup-btn', 'click', ()=>{
 });
 on('settings-link', 'click', showPicker);
 on('sound-btn', 'click', toggleSound);
-document.addEventListener('pointerdown', unlockAudio, { passive:true });
+document.addEventListener('pointerdown', (e)=>{ lastPointer = { x:e.clientX, y:e.clientY }; unlockAudio(); }, { passive:true });
 updateSoundBtn();
 on('add-task-btn', 'click', ()=> openTaskForm('new'));
 on('tf-ok', 'click', submitTaskForm);
