@@ -223,6 +223,23 @@
 
   .profile-open-btn.loading{ opacity:0.55; }
 
+  /* 日付の修正 */
+  .unit-chip.pending-move{ border-style:dashed; border-width:2px; color:var(--ink); background:#fff; }
+  .done-date{ display:flex; align-items:center; gap:8px; margin-top:8px; font-size:12px; color:var(--ink-soft); font-weight:700; }
+  .done-date input, .dialog input[type=date]{ font-size:16px; padding:8px 10px; border-radius:10px; border:1px solid var(--line); background:var(--paper); color:var(--ink); font-family:inherit; }
+  #unit-dialog{ position:fixed; inset:0; z-index:90; display:none; align-items:center; justify-content:center; background:rgba(18,60,60,0.35); padding:20px; }
+  #unit-dialog.show{ display:flex; }
+  .dialog{ width:100%; max-width:340px; background:#fff; border-radius:16px; padding:18px; }
+  .dialog h3{ margin:0 0 12px; font-size:15px; }
+  .dialog input[type=date]{ width:100%; margin-top:4px; }
+  .dialog button{ width:100%; margin-top:10px; padding:12px; border-radius:12px; border:1px solid var(--line); background:#fff; color:var(--ink); font-weight:800; font-size:14px; font-family:inherit; }
+  .dialog button.go{ background:var(--ink); color:#fff; }
+  .dialog button.danger{ color:var(--stamp); }
+  .cal-head{ display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; }
+  .calendar-wrap .cal-head h3{ margin:0; }
+  .cal-head button{ border:1px solid var(--line); background:var(--paper); color:var(--ink); border-radius:8px; width:40px; height:34px; }
+  button.cal-cell{ font-family:inherit; padding:0; }
+
   /* 演出 */
   header{ position:relative; }
   .sound-btn{ position:absolute; top:22px; right:16px; border:1px solid var(--line); background:#fff; color:var(--ink-soft);
@@ -282,6 +299,17 @@
 </style>
 </head>
 <body>
+
+<div id="unit-dialog">
+  <div class="dialog">
+    <h3 id="ud-title"></h3>
+    <label for="ud-date" style="font-size:12px;font-weight:700;color:var(--ink-soft);">実施した日</label>
+    <input type="date" id="ud-date">
+    <button class="go" id="ud-move">この日付に変更</button>
+    <button class="danger" id="ud-remove">この記録を取り消す</button>
+    <button id="ud-close">閉じる</button>
+  </div>
+</div>
 
 <div id="overlay"><div class="box"><span class="spinner dark"></span><span id="overlay-text">読み込み中…</span></div></div>
 
@@ -355,9 +383,13 @@
     <div class="card" id="subject-progress-card"></div>
 
     <div class="card calendar-wrap">
-      <h3 id="cal-title">記録カレンダー</h3>
+      <div class="cal-head">
+        <button id="cal-prev" aria-label="前の月">◀</button>
+        <h3 id="cal-title">記録カレンダー</h3>
+        <button id="cal-next" aria-label="次の月">▶</button>
+      </div>
       <div class="cal-grid" id="cal-grid"></div>
-      <div class="cal-legend">「印」＝その日に記録を保存した日</div>
+      <div class="cal-legend">「印」＝その日の記録がある日。日付をタップすると、その日の記録を開きます。</div>
     </div>
   </section>
 
@@ -453,6 +485,8 @@ let editingIndex = null; // 編集中の行番号、追加中は 'new'
 let canEditTasks = false;
 let state = { tasksState:{}, logs:{} };
 let currentDate = todayStr();
+let calMonth = null;     // カレンダーで表示中の月（その月の1日）
+let dialogTarget = null; // 日付を修正中のマス {taskId, unit}
 let openSubjectId = null;
 const dailyInput = {};
 
@@ -874,6 +908,25 @@ function applyData(data){
   resetDraft();
   state = Object.assign({tasksState:{}, logs:{}}, data.state || {});
   openSubjectId = (SUBJECTS[0] && SUBJECTS[0].id) || null;
+  fillStatusDates();
+}
+
+// 以前の版では単発の宿題に日付がないため、保存時の履歴から補う
+function fillStatusDates(){
+  const dates = Object.keys(state.logs).sort();
+  const lastDate = (taskId, note)=>{
+    for(let i=dates.length-1;i>=0;i--){
+      const entries = state.logs[dates[i]].entries || [];
+      if(entries.some(e=>e.taskId===taskId && e.note===note)) return dates[i];
+    }
+    return '';
+  };
+  Object.keys(state.tasksState).forEach(taskId=>{
+    const ts = state.tasksState[taskId];
+    if(!ts.status || ts.status==='未着手') return;
+    if(ts.status==='完了' && ts.doneDate===undefined) ts.doneDate = lastDate(taskId, '完了');
+    if(ts.progressDate===undefined) ts.progressDate = lastDate(taskId, '進行中');
+  });
 }
 
 function showApp(){
@@ -890,6 +943,8 @@ function showApp(){
   document.querySelector('nav.tabs button[data-tab=progress]').classList.add('active');
   // メンバーごとに状態をリセット
   for(const k in dailyInput) delete dailyInput[k];
+  calMonth = null;
+  document.getElementById('diary').dataset.date = '';
   currentDate = todayStr();
   document.getElementById('date-input').value = currentDate;
   hideTaskForm();
@@ -976,11 +1031,14 @@ function renderToday(){
           const done = units[i]!==undefined;
           const p = pend[i];
           let cls = 'unit-chip', style='';
+          const moveTo = (p && p.indexOf('move:')===0) ? p.slice(5) : '';
           if(p==='add'){ cls+=' pending-add'; }
+          else if(moveTo){ cls+=' pending-move'; }
           else if(p==='remove'){ cls+=' done pending-remove'; style=`background:${subject.color}`; }
           else if(done){ cls+=' done'; style=`background:${subject.color}`; }
           let dt = '';
           if(p==='add') dt = fmtDate(currentDate);
+          else if(moveTo) dt = '→' + fmtDate(moveTo);
           else if(done) dt = units[i] ? fmtDate(units[i]) : '記録なし';
           chips += `<button class="${cls}" style="${style}" data-task="${task.id}" data-unit="${i}">
             <span class="no">${i}</span><span class="dt">${dt||'&nbsp;'}</span></button>`;
@@ -990,7 +1048,7 @@ function renderToday(){
           <div class="task-name">${task.name} <span style="font-size:11.5px;color:var(--ink-soft);font-weight:400;">（${cnt}/${task.total}${task.unit}）</span></div>
           ${task.note?`<div class="task-sub">${task.note}</div>`:''}
           <div class="unit-grid">${chips}</div>
-          <div class="unit-hint">やった${task.unit}をタップ → 上の日付で記録されます。実施済みをタップすると取り消せます。</div>
+          <div class="unit-hint">やった${task.unit}をタップ → 上の日付で記録されます。実施済みをタップすると、日付の変更や取り消しができます。</div>
           <div class="bar"><i style="width:${Math.min(100,cnt/task.total*100)}%; background:${subject.color}"></i></div>
         `;
       } else if(task.type==='daily'){
@@ -1014,6 +1072,8 @@ function renderToday(){
           <div class="pills" data-task="${task.id}" style="margin-top:8px;">
             ${STATUS_OPTS.map(s=>`<button class="pill ${s===currentStatus?'sel':''}" data-status="${s}" style="${s===currentStatus?`background:${subject.color};border-color:${subject.color}`:''}">${s}</button>`).join('')}
           </div>
+          ${currentStatus==='完了' ? `<label class="done-date">完了した日
+            <input type="date" data-task="${task.id}" max="${todayStr()}" value="${dailyInput['date:'+task.id] || (ts.status==='完了' ? (ts.doneDate||'') : currentDate)}"></label>` : ''}
         `;
       }
       body.appendChild(taskEl);
@@ -1035,7 +1095,9 @@ function renderToday(){
         delete pend[unit];
         if(Object.keys(pend).length===0) delete dailyInput[taskId];
       } else if(units[unit]!==undefined){
-        pend[unit] = 'remove';
+        if(Object.keys(pend).length===0) delete dailyInput[taskId];
+        openUnitDialog(taskId, unit);
+        return;
       } else {
         pend[unit] = 'add';
       }
@@ -1066,8 +1128,20 @@ function renderToday(){
     });
   });
 
+  container.querySelectorAll('.done-date input').forEach(input=>{
+    input.addEventListener('change', ()=>{
+      let v = input.value;
+      if(v > todayStr()){ v = todayStr(); input.value = v; }
+      dailyInput['date:'+input.dataset.task] = v;
+    });
+  });
+
+  // 同じ日を描き直すときは、入力中のひとことを消さない
   const diaryBox = document.getElementById('diary');
-  diaryBox.value = (logEntry && logEntry.diary) || '';
+  if(diaryBox.dataset.date !== currentDate){
+    diaryBox.value = (logEntry && logEntry.diary) || '';
+    diaryBox.dataset.date = currentDate;
+  }
 
   if(lastTapped){
     const el = container.querySelector(lastTapped);
@@ -1083,6 +1157,12 @@ async function saveToday(){
   let doneCount = 0;    // 取り消し以外の記録の数
   SUBJECTS.forEach(subject=>{
     subject.tasks.forEach(task=>{
+      // 単発の宿題の「完了した日」の修正
+      const dateKey = 'date:'+task.id;
+      if(task.type==='single' && (dateKey in dailyInput)){
+        const t = ensureTaskState(task.id, task);
+        if((dailyInput[task.id] || t.status)==='完了') t.doneDate = dailyInput[dateKey];
+      }
       if(!(task.id in dailyInput)) return;
       const ts = ensureTaskState(task.id, task);
       if(task.type==='session'){
@@ -1095,6 +1175,9 @@ async function saveToday(){
               ts.units[unit] = currentDate;
               doneCount++;
               entries.push({taskId:task.id, label:subject.name+'：'+task.name, note:`第${unit}${task.unit} 実施（${fmtDate(currentDate)}）`});
+            } else if(pend[unit].indexOf('move:')===0){
+              ts.units[unit] = pend[unit].slice(5);
+              entries.push({taskId:task.id, label:subject.name+'：'+task.name, note:`第${unit}${task.unit} 日付を${fmtDate(ts.units[unit])}に変更`});
             } else if(pend[unit]==='remove'){
               delete ts.units[unit];
               entries.push({taskId:task.id, label:subject.name+'：'+task.name, note:`第${unit}${task.unit} 取り消し`});
@@ -1122,6 +1205,9 @@ async function saveToday(){
           if(newStatus==='完了') completed.push(task.name);
           if(newStatus!=='未着手') doneCount++;
           ts.status = newStatus;
+          if(newStatus==='未着手'){ delete ts.doneDate; delete ts.progressDate; }
+          else if(newStatus==='進行中'){ delete ts.doneDate; ts.progressDate = currentDate; }
+          else { ts.doneDate = (dateKey in dailyInput) ? dailyInput[dateKey] : currentDate; }
           entries.push({taskId:task.id, label:subject.name+'：'+task.name, note:newStatus});
         }
       }
@@ -1215,14 +1301,34 @@ function renderDailyStreaks(){
   }).join('');
 }
 
+// 実際に残っている記録がある日の一覧（取り消した記録は含めない）
+function recordedDates(){
+  const set = new Set();
+  Object.values(state.tasksState).forEach(ts=>{
+    Object.values(ts.units||{}).forEach(d=>set.add(d));
+    (ts.doneDays||[]).forEach(d=>set.add(d));
+    if(ts.doneDate) set.add(ts.doneDate);
+    if(ts.progressDate) set.add(ts.progressDate);
+  });
+  Object.keys(state.logs).forEach(d=>{
+    if(String(state.logs[d].diary||'').trim()) set.add(d);
+  });
+  return set;
+}
+
 function renderCalendar(){
   const grid = document.getElementById('cal-grid');
   grid.innerHTML='';
   const now = new Date();
-  const y = now.getFullYear(), m = now.getMonth();
+  const thisMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+  if(!calMonth) calMonth = thisMonth;
+  const y = calMonth.getFullYear(), m = calMonth.getMonth();
   document.getElementById('cal-title').textContent = `記録カレンダー（${y}年${m+1}月）`;
+  document.getElementById('cal-next').disabled = calMonth >= thisMonth;
   const firstDay = new Date(y,m,1).getDay();
   const daysInMonth = new Date(y,m+1,0).getDate();
+  const recorded = recordedDates();
+  const today = todayStr();
 
   for(let i=0;i<firstDay;i++){
     const blank = document.createElement('div');
@@ -1231,12 +1337,64 @@ function renderCalendar(){
   }
   for(let d=1;d<=daysInMonth;d++){
     const dateStr = y+'-'+String(m+1).padStart(2,'0')+'-'+String(d).padStart(2,'0');
-    const cell = document.createElement('div');
-    const stamped = !!(state.logs[dateStr] && state.logs[dateStr].entries && state.logs[dateStr].entries.length>0);
-    cell.className = 'cal-cell'+(stamped?' stamped':'');
+    const cell = document.createElement('button');
+    cell.className = 'cal-cell'+(recorded.has(dateStr)?' stamped':'');
     cell.textContent = d;
+    cell.dataset.date = dateStr;
+    cell.disabled = dateStr > today;
+    cell.addEventListener('click', ()=> openDate(dateStr));
     grid.appendChild(cell);
   }
+}
+
+function moveMonth(diff){
+  calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth()+diff, 1);
+  renderCalendar();
+}
+
+// 指定した日の記録画面を開く（未来の日付と空欄は今日にする）
+function setDate(dateStr){
+  currentDate = (!dateStr || dateStr > todayStr()) ? todayStr() : dateStr;
+  document.getElementById('date-input').value = currentDate;
+  for(const k in dailyInput) delete dailyInput[k];
+  renderToday();
+}
+function openDate(dateStr){
+  setDate(dateStr);
+  document.querySelector('nav.tabs button[data-tab=today]').click();
+  window.scrollTo(0, 0);
+}
+
+/* ---------- 実施日の修正 ---------- */
+function openUnitDialog(taskId, unit){
+  let found = null;
+  SUBJECTS.forEach(sub=>sub.tasks.forEach(t=>{ if(t.id===taskId) found = t; }));
+  if(!found) return;
+  dialogTarget = { taskId, unit };
+  document.getElementById('ud-title').textContent = `${found.name}　第${unit}${found.unit}`;
+  const input = document.getElementById('ud-date');
+  input.max = todayStr();
+  input.value = state.tasksState[taskId].units[unit] || '';
+  document.getElementById('unit-dialog').classList.add('show');
+}
+function closeUnitDialog(){
+  dialogTarget = null;
+  document.getElementById('unit-dialog').classList.remove('show');
+}
+function applyUnitDialog(action){
+  if(!dialogTarget) return;
+  const { taskId, unit } = dialogTarget;
+  const date = document.getElementById('ud-date').value;
+  if(action==='move'){
+    const old = state.tasksState[taskId].units[unit];
+    if(!date || date===old){ closeUnitDialog(); return; }
+    if(date > todayStr()){ alert('未来の日付は選べません。'); return; }
+  }
+  if(!dailyInput[taskId]) dailyInput[taskId] = {};
+  dailyInput[taskId][unit] = action==='move' ? 'move:'+date : 'remove';
+  closeUnitDialog();
+  renderToday();
+  document.getElementById('flash').textContent = '下の「保存する」を押すと確定します。';
 }
 
 /* ---------- 課題一覧タブ ---------- */
@@ -1709,17 +1867,13 @@ function on(id, event, handler){
   }
 }
 
-on('date-input', 'change', (e)=>{
-  currentDate = e.target.value;
-  for(const k in dailyInput) delete dailyInput[k];
-  renderToday();
-});
-on('today-btn', 'click', ()=>{
-  currentDate = todayStr();
-  document.getElementById('date-input').value = currentDate;
-  for(const k in dailyInput) delete dailyInput[k];
-  renderToday();
-});
+on('date-input', 'change', (e)=> setDate(e.target.value));
+on('today-btn', 'click', ()=> setDate(todayStr()));
+on('cal-prev', 'click', ()=> moveMonth(-1));
+on('cal-next', 'click', ()=> moveMonth(1));
+on('ud-move', 'click', ()=> applyUnitDialog('move'));
+on('ud-remove', 'click', ()=> applyUnitDialog('remove'));
+on('ud-close', 'click', closeUnitDialog);
 on('save-btn', 'click', saveToday);
 on('setup-btn', 'click', ()=>{
   tryAddProfile(
@@ -1744,6 +1898,7 @@ window.addEventListener('beforeunload', (ev)=>{
 /* ---------- 初期化 ---------- */
 (function init(){
   document.getElementById('date-input').value = currentDate;
+  document.getElementById('date-input').max = currentDate;
   const profiles = loadProfiles();
   renderProfilePicker();
   if(profiles.length===1){
